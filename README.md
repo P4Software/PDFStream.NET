@@ -220,7 +220,8 @@ On one Windows 11 x64 machine:
   suite also passed in CI on GitHub's own machines, in a 64-bit process on x64, in a 32-bit process and on an Arm64
   runner: 1122 passed and 2 skipped on `net10.0-windows` and 1063 passed and 2 skipped on `net8.0-windows` in each. That
   does not replace the manual check on an Arm64 PC, where someone prints and looks at the result. One later 32-bit run that
-  day failed in one real-print test, because the output file stayed locked; the cause is not known (see the
+  day failed in one real-print test, because the output file was not finished in time. The print logs of later runs point to
+  a Windows fault that the guides describe, but that is not confirmed for that run (see the
   [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)).
 
 Not verified yet (they are on the [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)): running on an Arm64

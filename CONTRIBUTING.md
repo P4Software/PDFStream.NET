@@ -76,14 +76,31 @@ small folders named `PDFStream.NET-*` in the temporary folder, when Windows is s
 folder is being deleted. You can delete them.
 
 **When a real-print test says that the printer did not finish writing a file**, keep the whole message before you run the
-test again. It says whether the file exists and how large it is, which processes Windows names as having it open, and
-which jobs are in the queue, each with its status, its pages and the time it was submitted (in UTC). In CI, the print log
-of Windows is with the test results, in the artifact `test-results`, `test-results-x86` or `test-results-arm64` of the
-run: `print-log-admin.txt`, `print-log-operational.txt` and `print-queue.txt`. On your own PC, look in Event Viewer under
-Applications and Services Logs, Microsoft, Windows, PrintService; the Operational log there is off until you switch it on.
-This failure happened once in CI, on 2026-12-30, and the cause is not known; the [release
-checklist](docs/release-checklist.md#1-automated-checks-run-by-the-test-suite) says what was seen. Please add what you
-find to an issue, and do not make the test wait longer or try again: that would only hide it.
+test again. It says how long before the end of the wait the last problem with the file was seen: a small number means that
+the file was locked or missing to the end, a large one that it could be opened later but stayed empty. It also says whether
+the file exists and how large it is, which processes Windows names as having it open, and which jobs are in the queue, each
+with its status, its pages and the time it was submitted (in UTC). This failure happened once in CI, on 2026-12-30. The
+cause is not confirmed; the [release checklist](docs/release-checklist.md#1-automated-checks-run-by-the-test-suite) says
+what was seen. Please add what you find to an issue, and do not make the test wait longer or try again: that would only
+hide it.
+
+**The print log of Windows** says what happened to a job after the print call returned. In CI it is with the test results,
+in the artifact `test-results`, `test-results-x86` or `test-results-arm64` of the run: `print-log-admin.txt`,
+`print-log-operational.txt` and `print-queue.txt`. On your own PC, look in Event Viewer under Applications and Services
+Logs, Microsoft, Windows, PrintService; the Operational log there is off until you switch it on. A job that failed has event
+372 in the Admin log and mostly event 824 in the Operational log. Event 372 calls every job "Print Document"; the name of the
+job is in event 824. A CI run that passes has such events too:
+
+- **Normal:** event 824 for a job named `PDFStream.NET-test-` and a long number, with 0x80511001 or 0x80070057 (in event 372:
+  2152796161 or 87). In the CI runs of 2026-12-30, each of these was the job of a worker that
+  `UnfinishedJobTests.The_job_of_a_worker_that_was_ended_does_not_stay` ends on purpose, two for each suite on x64 and
+  Arm64. In a 32-bit run the same jobs have no such event; they stay in the queue as "Deleting".
+- **Not explained:** event 372 with error 3 (the path is not found) and no event 824. It was seen three times, only in 32-bit
+  runs that passed. The logs do not show which test printed the job.
+- **The Windows fault:** event 824 with 0x88985006 (in event 372: 2291683334), for a job named "PDF document", which is the
+  default name, among the first jobs of the machine. The result of the print was `Ok`, but its file is not written. Five of
+  the first six CI jobs with a print log had one or two of these, and passed, because the tests that print those jobs do
+  not look at the file. See [troubleshooting.md](docs/troubleshooting.md#it-says-printed-but-nothing-came-out).
 
 ### The tests of the worker process
 

@@ -141,7 +141,9 @@ Visual Studio package manager. The package, the assembly and the namespace are a
 > through it, in its own process and in a worker process, on both frameworks, as a 64-bit and as a 32-bit program.
 > On 2026-12-30 the test suite also passed on GitHub's x64 and Arm64 runners, with 2 tests skipped on each framework; that
 > does not replace the manual check on an Arm64 PC. One later 32-bit run there failed in one real-print test, because the
-> output file stayed locked; the cause is not known.
+> output file was not finished in time. The print logs of later runs point to a
+> [Windows fault](https://github.com/P4Software/PDFStream.NET/blob/main/docs/troubleshooting.md#it-says-printed-but-nothing-came-out),
+> but that is not confirmed for that run.
 >
 > **Reported, not verified:** one real print through an installed print service on one PC was reported as
 > working. That is a single report, so the checklist row for Windows services stays open.

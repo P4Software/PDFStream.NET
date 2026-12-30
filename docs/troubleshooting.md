@@ -558,7 +558,10 @@ can wait in the Windows queue:
   tests with several jobs at a time, *Microsoft Print to PDF* did not write 5 of about 1,750 files although the result
   was `Ok`, always among the first jobs after a pause of a minute or more, and only from worker processes (cause not
   known). The log had event 372 for each of them, with the error 2291683334 (0x88985006), which comes from Windows' text
-  drawing. If a file matters, check that it is there.
+  drawing. The same was seen on freshly started test machines at GitHub: when the first two to four jobs were sent within
+  a second, one or two of them were lost on 5 of 6 machines, and no later job was. Every lost job that could be identified
+  came from a worker process. The Operational log next to Admin, which is off until you switch it on, names such a job in
+  event 824 ("The print filter pipeline process was terminated", 0x88985006). If a file matters, check that it is there.
 - **The sheet came out blank, and the program was very short of memory.** A page with an image or certain blend modes is
   printed as pictures of about 300 dpi when the memory for it is not there, so such a page that looks less sharp
   than others is a sign of it. A blank sheet is possible only when another thread of the program takes the memory between
@@ -599,7 +602,9 @@ those of its `PagePainted` events:
 ### The output file is empty, locked or missing right after printing
 
 *Microsoft Print to PDF* keeps writing the file for a moment after `Print` returns. Open the file only once it
-can be opened on its own; [usage.md](usage.md#printing-to-a-file) has a short helper that waits for it.
+can be opened on its own; [usage.md](usage.md#printing-to-a-file) has a short helper that waits for it. If the file never
+gets there, look in the print log of Windows; see [It says printed but nothing came
+out](#it-says-printed-but-nothing-came-out).
 
 ### More pages were counted than the PDF has
 

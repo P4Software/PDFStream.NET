@@ -306,6 +306,9 @@ static bool WaitUntilWritten(string path, TimeSpan timeout)
 }
 ```
 
+Treat `false` as a print that failed. In rare cases Windows never writes the file although the result is `Ok`; see
+[It says printed but nothing came out](troubleshooting.md#it-says-printed-but-nothing-came-out).
+
 ## Cancelling
 
 Pass a `CancellationToken`. It is checked before the PDF is opened, after it is opened, and between pages,

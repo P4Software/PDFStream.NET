@@ -59,17 +59,34 @@ The Arm64 job does not replace the manual check on an Arm64 PC in section 2.1, w
 One later CI job on 2026-12-30 failed, on commit b8a5f2f, which changed only pages. Five of the six jobs on that commit
 passed. In the pull request's job "Test in a 32-bit process (windows-latest, x86)", the `net8.0-windows` step failed in one
 test, `RealPrintTests.Print_to_pdf_uses_the_vector_path_not_the_bitmap_fallback`. The print call had returned with success
-after drawing three pages, and the output file existed, but something kept it open for the whole 120 seconds the test waits.
-This was a hang and not slowness. CI ran six times that day, and the test results hold 34 runs of a suite. In the other 33,
-this test took 0.7 to 2.9 seconds, and no other real-print test in any of them took more than 3.9 seconds. In the failed run,
-the 13 real-print tests after it passed in 1 to 2.4 seconds each, and the worker tests that printed during the 120 seconds
-passed. In every 32-bit `net8.0-windows` run, this test is the first real-print test, 8 to 12 seconds after the start, while
-five to seven worker tests are running; that was so in the runs that passed too.
+after drawing three pages, and the output file existed, but it was not finished within the 120 seconds the test waits. The
+last problem the test saw when it opened the file was that another process was using it. The message did not say when that
+was. The file may have been locked to the end, or locked for a moment and then left empty.
 
-The cause is not known. The Windows print log of that runner was not kept, and the message of the test did not say what held
-the file. It counted two jobs in the queue, which tells nothing, because a 32-bit run leaves two "Deleting" entries there
-anyway. More is recorded from now on: CI keeps the print log and the print queue with the test results, and the message
-gives the size of the file, the processes Windows names as having it open, and every job in the queue.
+The printer was not merely slow. The six CI runs up to then hold 34 runs of a suite. In the other 33, this test took 0.7 to
+2.9 seconds, and no other real-print test in any of them took more than 3.9 seconds. In the failed run, the 13 real-print
+tests after it passed in 1 to 2.4 seconds each, and the worker tests that printed during the 120 seconds passed. In every
+32-bit `net8.0-windows` run, this test is the first real-print test, 8 to 12 seconds after the start, while five to seven
+worker tests are running; that was so in the runs that passed too. The message counted two jobs in the queue, which tells
+nothing, because a 32-bit run leaves two "Deleting" entries there anyway.
+
+CI has kept the Windows print log since commit 15ec6d6. Its first two runs, also on 2026-12-30, passed in all six jobs, but
+the logs show that Windows lost nine print jobs with the error 0x88985006, the one
+[troubleshooting.md](troubleshooting.md#it-says-printed-but-nothing-came-out) describes:
+
+- Each x64 and each Arm64 CI job lost two of its first four print jobs, and one of the two 32-bit CI jobs lost one of its
+  first two. So five of the six CI jobs were hit. No later print job was, although later tests start four together too.
+  The error came 1.4 to 2.4 seconds after the first print job was spooled: event 824 in the Operational log ("The print
+  filter pipeline process was terminated") and event 372 in the Admin log.
+- All nine were printed by worker processes. Their results were `Ok`, and the tests that print them do not look at the
+  output file, which is why CI passed.
+- In a 32-bit CI job, the first two print jobs are the one of the test that failed on b8a5f2f, printed in the test process,
+  and one of a worker, about 0.1 seconds later or at the same moment. The one that was lost was the worker's.
+
+This is a lead and not the cause. There is no print log of the failed run, so it is not confirmed that this error stopped
+that file, and no job printed in the program's own process has been seen to be lost to it. If the test fails again, its
+message now says how long before the end of the wait the last problem was seen, how large the file is, which processes
+Windows names as having it open, and every job in the queue.
 
 What the 14 tests cover: three pages in, three pages out and none blank; five pages of mixed sizes and
 orientations; pages at actual size, small ones and ones of 200 x 200 inches, with plain content, an image mask and a

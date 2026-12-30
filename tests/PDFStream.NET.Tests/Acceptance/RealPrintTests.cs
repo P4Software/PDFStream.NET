@@ -353,6 +353,7 @@ public sealed class RealPrintTests : IDisposable
     {
         DateTime giveUp = DateTime.UtcNow + OutputFileTimeout;
         Exception? lastProblem = null;
+        DateTime lastProblemAt = default;
         while (DateTime.UtcNow < giveUp)
         {
             try
@@ -370,10 +371,17 @@ public sealed class RealPrintTests : IDisposable
             {
                 // Not there yet, or still being written: try again shortly.
                 lastProblem = ex;
+                lastProblemAt = DateTime.UtcNow;
             }
 
             Thread.Sleep(100);
         }
+
+        // An empty file that opens is no problem above, so an old problem can still be the last one. Its time tells a file
+        // that was locked to the end from one that was locked for a moment and then stayed empty.
+        string problem = lastProblem is null
+            ? "Last problem: the file stayed empty"
+            : $"Last problem, seen {(DateTime.UtcNow - lastProblemAt).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} seconds before the end of the wait: {lastProblem.Message}";
 
         // The file first: what holds it can let go at any moment, while the jobs stay in the queue longer.
         string file = Describe(() => DescribeFile(path));
@@ -382,7 +390,7 @@ public sealed class RealPrintTests : IDisposable
         string jobs = Describe(DescribeJobs);
         Assert.Fail(string.Join(
             Environment.NewLine,
-            $"The printer did not finish writing {path} within {OutputFileTimeout.TotalSeconds:0} seconds. Last problem: {lastProblem?.Message ?? "the file stayed empty or missing"}. Print queue '{PrinterName}': {queue}.",
+            $"The printer did not finish writing {path} within {OutputFileTimeout.TotalSeconds:0} seconds. {problem}. Print queue '{PrinterName}': {queue}.",
             $"Output file: {file}.",
             $"Processes that have the file open: {holders}.",
             $"Jobs in the queue: {jobs}"));

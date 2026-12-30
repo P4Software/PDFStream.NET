@@ -276,8 +276,11 @@ hung driver holds up its own job only. Keep three things in mind:
 - `Ok` means that the pages were handed to Windows. In the tests with several jobs at a time, *Microsoft Print to PDF*
   did not write 5 of about 1,750 files although the results were `Ok`. All five came from workers, and from the first
   jobs after a pause of a minute or more, when Windows starts a part of the driver again. None of the 368 jobs without a
-  worker lost a file, 80 of them after such a pause. That is too few to say that workers are the reason, and the cause
-  is not known. Check that the file is there if it matters; see [It says printed but nothing came
+  worker lost a file, 80 of them after such a pause. The same happened on freshly started test machines at GitHub: when the
+  first two to four jobs were sent within a second, one or two of them were lost on 5 of 6 machines, and no later job was.
+  Every lost job there came from a worker too, but nearly all of those first jobs did. So this does not show that workers
+  are the reason, and the cause is not known. The Windows print log names a lost job, in event 372 (Admin) and event 824
+  (Operational), with the error 0x88985006. Check that the file is there if it matters; see [It says printed but nothing came
   out](troubleshooting.md#it-says-printed-but-nothing-came-out).
 
 ## "Printing not allowed" PDFs

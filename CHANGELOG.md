@@ -79,8 +79,8 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
 - CI runs both test suites in a 32-bit (x86) process, and builds and runs them natively on GitHub's Arm64 Windows
   runner. The Arm64 job is extra evidence; the Arm64 row of the release checklist stays a manual check.
 - CI keeps the Windows print log and the jobs left in the print queue with the test results. A real-print test whose output
-  file is not finished in time now says how large the file is, which processes Windows names as having it open, and which
-  jobs are in the queue.
+  file is not finished in time now says when the last problem with the file was seen, how large the file is, which
+  processes Windows names as having it open, and which jobs are in the queue.
 - `.github/workflows/pdfium-latest.yml` ("Test with the newest PDFium"): once a week, and when started by hand, it runs
   both test suites against the newest stable `bblanchon.PDFium.Win32` on nuget.org. It publishes nothing.
 - `.github/dependabot.yml`: weekly update pull requests for the NuGet packages and the GitHub Actions. PDFsharp is
@@ -222,9 +222,10 @@ On GitHub-hosted runners, on 2026-12-30:
   run there because the temporary folder is on another drive than the current folder. The first job also packed
   `PDFStream.NET.1.0.0-rc.3.nupkg`, and the package check passed.
 - On commit b8a5f2f, which changed only pages, five of the six CI jobs passed. In the sixth, a 32-bit job, one real-print
-  test failed on `net8.0-windows`: the print call returned with success, but the output file stayed locked for the whole
-  120 seconds the test waits. In the other 33 suite runs of that day the same test took 0.7 to 2.9 seconds. The cause is not
-  known; `docs/release-checklist.md` has the details.
+  test failed on `net8.0-windows`: the print call returned with success, but the output file was not finished within the
+  120 seconds the test waits. In the other 33 suite runs up to then the same test took 0.7 to 2.9 seconds. The print logs of
+  the next two CI runs, which passed, point to the Windows fault that `docs/troubleshooting.md` describes (0x88985006), but
+  that is not confirmed for the failed run. `docs/release-checklist.md` has the details.
 
 ### Not verified
 
