@@ -72,8 +72,8 @@ jobs:
         name: Show the .NET SDK in use
         run: dotnet --version
 
-      # Reports, never fails. Eight facade tests and the eight real-print tests need the
-      # "Microsoft Print to PDF" printer and skip themselves (with a reason) when it is missing, so this
+      # Reports, never fails. The real-print tests, and the other tests that need the
+      # "Microsoft Print to PDF" printer, skip themselves (with a reason) when it is missing, so this
       # step and the skipped-test report below make a silent skip visible.
       - &report-printer
         name: Report the printer the real-print tests need
@@ -90,6 +90,29 @@ jobs:
             "Print Spooler service: $(if ($spooler) { $spooler.Status } else { 'not found' })"
           } catch {
             "::warning title=Printer check failed::Could not check the printers: $($_.Exception.Message)"
+          }
+          exit 0
+
+      # A print can end well for the program and still go wrong in Windows afterwards, and then only the Windows print log
+      # says what happened. Of its two parts, "Admin" (errors) is on by default and "Operational" (every step of every
+      # job) is off. That one also overwrites its oldest events once it is full, and at its usual size of 1 MB two test
+      # suites may well fill it, so it gets 64 MB.
+      - &keep-print-log
+        name: Switch on the Windows print log
+        continue-on-error: true
+        run: |
+          try {
+            $log = 'Microsoft-Windows-PrintService/Operational'
+            wevtutil set-log $log /maxsize:67108864
+            wevtutil set-log $log /enabled:true /quiet:true
+            $state = Get-WinEvent -ListLog $log
+            if ($state.IsEnabled) {
+              "The log $log is on and holds up to $($state.MaximumSizeInBytes) bytes."
+            } else {
+              "::warning title=Print log is off::The log $log could not be switched on. The test results will only have the Admin log."
+            }
+          } catch {
+            "::warning title=Print log not switched on::$($_.Exception.Message)"
           }
           exit 0
 
@@ -149,6 +172,48 @@ jobs:
           } catch {
             "::warning title=Skipped-test report failed::$($_.Exception.Message)"
           }
+          exit 0
+
+      # Reports, never fails: puts the print log and the jobs still in the queue next to the test results, so that a
+      # real-print test that fails can be looked into after the runner is gone. The times are in UTC.
+      - &export-print-log
+        name: Add the Windows print log to the test results
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          $folder = 'artifacts/test-results'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          foreach ($part in 'Admin', 'Operational') {
+            $log = "Microsoft-Windows-PrintService/$part"
+            try {
+              # An empty log is an error for Get-WinEvent, so it is asked for the number of events first.
+              $state = Get-WinEvent -ListLog $log
+              $lines = @("$log, switched on: $($state.IsEnabled), events: $([int]$state.RecordCount)")
+              if ($state.RecordCount -gt 0) {
+                $lines += Get-WinEvent -LogName $log -Oldest | ForEach-Object {
+                  $time = $_.TimeCreated.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss.fff')
+                  "$time  $($_.Id)  $($_.LevelDisplayName)  $("$($_.Message)" -replace '\s+', ' ')"
+                }
+              }
+            } catch {
+              $lines = @("${log}: could not be read. $($_.Exception.Message)")
+            }
+            $lines | Out-File -FilePath "$folder/print-log-$($part.ToLowerInvariant()).txt" -Encoding utf8
+            $lines[0]
+          }
+          try {
+            $jobs = @(Get-PrintJob -PrinterName 'Microsoft Print to PDF')
+            $lines = @("Jobs in the queue of Microsoft Print to PDF: $($jobs.Count)")
+            $lines += $jobs | ForEach-Object {
+              $time = $_.SubmittedTime.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss')
+              "$time  job $($_.Id)  '$($_.DocumentName)'  $($_.JobStatus)  $($_.PagesPrinted) of $($_.TotalPages) page(s) printed"
+            }
+          } catch {
+            $lines = @("The queue of Microsoft Print to PDF could not be read. $($_.Exception.Message)")
+          }
+          $lines | Out-File -FilePath "$folder/print-queue.txt" -Encoding utf8
+          $lines[0]
           exit 0
 
       - name: Upload the test results
@@ -241,6 +306,8 @@ jobs:
 
       - *report-printer
 
+      - *keep-print-log
+
       # --arch x86 builds the tests for x86 first, so there is no separate restore and build here.
       - name: Test in a 32-bit process (net8.0-windows)
         run: >-
@@ -257,6 +324,8 @@ jobs:
           --report-xunit-trx --report-xunit-trx-filename net10.0-windows-x86.trx
 
       - *report-skipped
+
+      - *export-print-log
 
       - name: Upload the test results
         if: always()
@@ -297,6 +366,8 @@ jobs:
 
       - *report-printer
 
+      - *keep-print-log
+
       - *restore
 
       - *build
@@ -306,6 +377,8 @@ jobs:
       - *test-net10
 
       - *report-skipped
+
+      - *export-print-log
 
       - name: Upload the test results
         if: always()

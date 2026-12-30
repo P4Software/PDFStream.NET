@@ -78,6 +78,9 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
   clone.
 - CI runs both test suites in a 32-bit (x86) process, and builds and runs them natively on GitHub's Arm64 Windows
   runner. The Arm64 job is extra evidence; the Arm64 row of the release checklist stays a manual check.
+- CI keeps the Windows print log and the jobs left in the print queue with the test results. A real-print test whose output
+  file is not finished in time now says how large the file is, which processes Windows names as having it open, and which
+  jobs are in the queue.
 - `.github/workflows/pdfium-latest.yml` ("Test with the newest PDFium"): once a week, and when started by hand, it runs
   both test suites against the newest stable `bblanchon.PDFium.Win32` on nuget.org. It publishes nothing.
 - `.github/dependabot.yml`: weekly update pull requests for the NuGet packages and the GitHub Actions. PDFsharp is
@@ -180,10 +183,10 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
   the job stops with `UnknownError` and a new message, in English and Spanish, that names the page and says what to
   do. A PDF whose pages do not share a content array prints as before.
 
-Of the new and changed workflows, only CI has run on GitHub: it passed there on 2026-12-30 (see Verified below). The
-publish workflow and the weekly workflow "Test with the newest PDFium" have not run there yet; they have only been checked
-on a developer machine. The Dependabot configuration and the ruleset have not been used either: the first acts only once
-it is on `main`, the second only once it is imported in the repository settings.
+Of the new and changed workflows, only CI has run on GitHub, since 2026-12-30; "Verified" below says what passed there and
+what did not. The publish workflow and the weekly workflow "Test with the newest PDFium" have not run there yet; they have
+only been checked on a developer machine. The Dependabot configuration and the ruleset have not been used either: the
+first acts only once it is on `main`, the second only once it is imported in the repository settings.
 
 ### Verified
 
@@ -218,6 +221,10 @@ On GitHub-hosted runners, on 2026-12-30:
   which is not installed there, and `WorkerPrintTests.A_relative_output_file_is_taken_from_the_folder_of_the_caller` cannot
   run there because the temporary folder is on another drive than the current folder. The first job also packed
   `PDFStream.NET.1.0.0-rc.3.nupkg`, and the package check passed.
+- On commit b8a5f2f, which changed only pages, five of the six CI jobs passed. In the sixth, a 32-bit job, one real-print
+  test failed on `net8.0-windows`: the print call returned with success, but the output file stayed locked for the whole
+  120 seconds the test waits. In the other 33 suite runs of that day the same test took 0.7 to 2.9 seconds. The cause is not
+  known; `docs/release-checklist.md` has the details.
 
 ### Not verified
 

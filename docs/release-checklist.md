@@ -56,6 +56,21 @@ is that same test: the runners do not have that printer either. `WorkerPrintTest
 is skipped because the temporary folder there is on another drive than the current folder. The run was for commit 856aed9.
 The Arm64 job does not replace the manual check on an Arm64 PC in section 2.1, where someone prints and looks at the result.
 
+One later CI job on 2026-12-30 failed, on commit b8a5f2f, which changed only pages. Five of the six jobs on that commit
+passed. In the pull request's job "Test in a 32-bit process (windows-latest, x86)", the `net8.0-windows` step failed in one
+test, `RealPrintTests.Print_to_pdf_uses_the_vector_path_not_the_bitmap_fallback`. The print call had returned with success
+after drawing three pages, and the output file existed, but something kept it open for the whole 120 seconds the test waits.
+This was a hang and not slowness. CI ran six times that day, and the test results hold 34 runs of a suite. In the other 33,
+this test took 0.7 to 2.9 seconds, and no other real-print test in any of them took more than 3.9 seconds. In the failed run,
+the 13 real-print tests after it passed in 1 to 2.4 seconds each, and the worker tests that printed during the 120 seconds
+passed. In every 32-bit `net8.0-windows` run, this test is the first real-print test, 8 to 12 seconds after the start, while
+five to seven worker tests are running; that was so in the runs that passed too.
+
+The cause is not known. The Windows print log of that runner was not kept, and the message of the test did not say what held
+the file. It counted two jobs in the queue, which tells nothing, because a 32-bit run leaves two "Deleting" entries there
+anyway. More is recorded from now on: CI keeps the print log and the print queue with the test results, and the message
+gives the size of the file, the processes Windows names as having it open, and every job in the queue.
+
 What the 14 tests cover: three pages in, three pages out and none blank; five pages of mixed sizes and
 orientations; pages at actual size, small ones and ones of 200 x 200 inches, with plain content, an image mask and a
 blend mode, whose middle comes out in the middle of the sheet; a page range; two software copies (Print to PDF reports a

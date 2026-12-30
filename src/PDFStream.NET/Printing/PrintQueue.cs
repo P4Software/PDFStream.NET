@@ -37,6 +37,12 @@ internal enum QueuedJobStatus : uint
 /// <param name="Machine">The computer that created it, with two backslashes before its name.</param>
 internal readonly record struct QueuedJob(uint Id, string? Account, string? Document, string? StatusText, QueuedJobStatus Status, DateTime Submitted, string? Machine)
 {
+    /// <summary>The number of pages of the document, as far as Windows knows it. Only for diagnostics.</summary>
+    internal uint TotalPages { get; init; }
+
+    /// <summary>The number of pages that have printed, as far as Windows knows it. Only for diagnostics.</summary>
+    internal uint PagesPrinted { get; init; }
+
     /// <summary>
     /// Whether this computer created the job under one of these accounts and with this name. Two servers can print under
     /// one account to the same shared printer, so the account alone is not enough.
@@ -214,7 +220,11 @@ internal sealed class PrintQueue : IDisposable
             Marshal.PtrToStringUni(job.StatusText),
             (QueuedJobStatus)job.Status,
             submitted,
-            Marshal.PtrToStringUni(job.MachineName));
+            Marshal.PtrToStringUni(job.MachineName))
+        {
+            TotalPages = job.TotalPages,
+            PagesPrinted = job.PagesPrinted,
+        };
     }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

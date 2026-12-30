@@ -75,6 +75,16 @@ count its pages and the ink on each page. A real print must never be judged by i
 small folders named `PDFStream.NET-*` in the temporary folder, when Windows is still writing the output file while the
 folder is being deleted. You can delete them.
 
+**When a real-print test says that the printer did not finish writing a file**, keep the whole message before you run the
+test again. It says whether the file exists and how large it is, which processes Windows names as having it open, and
+which jobs are in the queue, each with its status, its pages and the time it was submitted (in UTC). In CI, the print log
+of Windows is with the test results, in the artifact `test-results`, `test-results-x86` or `test-results-arm64` of the
+run: `print-log-admin.txt`, `print-log-operational.txt` and `print-queue.txt`. On your own PC, look in Event Viewer under
+Applications and Services Logs, Microsoft, Windows, PrintService; the Operational log there is off until you switch it on.
+This failure happened once in CI, on 2026-12-30, and the cause is not known; the [release
+checklist](docs/release-checklist.md#1-automated-checks-run-by-the-test-suite) says what was seen. Please add what you
+find to an issue, and do not make the test wait longer or try again: that would only hide it.
+
 ### The tests of the worker process
 
 A print with `PrintOptions.Worker` starts a second process, so the tests need a program to start. That is
