@@ -334,8 +334,29 @@ public sealed class UnfinishedJobTests : IDisposable
         UnfinishedJob nobody = UnfinishedJob.Remove(Printer, Document, null, Start, Soon);
         UnfinishedJob none = UnfinishedJob.Remove(Printer, Document, uint.MaxValue, Start, Soon);
         UnfinishedJob nowhere = UnfinishedJob.Remove("Not installed", Document, 1, Start, Soon);
-        UnfinishedJob late = UnfinishedJob.Remove(Printer, Document, uint.MaxValue, Start, TimeSpan.Zero);
 
+        // The real removal can be done before anybody looks, however short the limit is. This one waits for the test.
+        using var release = new ManualResetEvent(false);
+        using var ended = new ManualResetEvent(false);
+        UnfinishedJob late;
+        try
+        {
+            late = UnfinishedJob.WaitFor(
+                () =>
+                {
+                    release.WaitOne();
+                    ended.Set();
+                    return new UnfinishedJob(PrintJobEnd.Removed, "Too late (test).");
+                },
+                uint.MaxValue,
+                TimeSpan.Zero);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.True(ended.WaitOne(Soon), "The work never ended.");
         Assert.Equal((PrintJobEnd.NotIdentified, null), (nobody.Outcome, nobody.Failure));
         Assert.Equal((PrintJobEnd.AlreadyEnded, null), (none.Outcome, none.Failure));
         Assert.Equal((PrintJobEnd.NotRemoved, new WindowsCallFailure("OpenPrinter", 1801)), (nowhere.Outcome, nowhere.Failure));

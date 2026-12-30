@@ -42,11 +42,24 @@ internal sealed record UnfinishedJob(PrintJobEnd Outcome, string Details, Window
             return new UnfinishedJob(PrintJobEnd.NotIdentified, "The worker process had not named a print job, so nothing was removed from the print queue.");
         }
 
+        return WaitFor(() => Remove(printer, document, id, started), id, limit);
+    }
+
+    /// <summary>
+    /// Does the removal on another thread and waits for it no longer than the limit. Never throws. It is apart from the
+    /// removal itself so that a test can put work in its place that is certain not to end in time.
+    /// </summary>
+    /// <param name="removal">The work. When the time is up it goes on, and what it returns is not looked at any more.</param>
+    /// <param name="id">The number of the job, for the details.</param>
+    /// <param name="limit">How long to wait.</param>
+    /// <returns>What the work returned, or <see cref="PrintJobEnd.NotRemoved"/> when it failed or took too long.</returns>
+    internal static UnfinishedJob WaitFor(Func<UnfinishedJob> removal, uint id, TimeSpan limit)
+    {
         try
         {
             // On a thread of its own, because a print server that is gone can keep it waiting for minutes.
             Task<UnfinishedJob> removing = Task.Factory.StartNew(
-                () => Remove(printer, document, id, started),
+                removal,
                 CancellationToken.None,
                 TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach,
                 TaskScheduler.Default);
