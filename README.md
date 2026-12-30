@@ -216,7 +216,10 @@ On one Windows 11 x64 machine:
   printer *Microsoft XPS Document Writer*, which that machine does not have. `PDFStream.NET.1.0.0-rc.3.nupkg` passed
   package validation against 1.0.0-rc.1 and the package check. A separate app restored it into an empty package cache and
   printed a one-page PDF to *Microsoft Print to PDF*, once in its own process and once in a worker process, on both
-  frameworks, for win-x64 and win-x86: status Ok, one page sent and an output file each time.
+  frameworks, for win-x64 and win-x86: status Ok, one page sent and an output file each time. On 2026-12-30 the full test
+  suite also passed in CI on GitHub's own machines, in a 64-bit process on x64, in a 32-bit process and on an Arm64
+  runner: 1122 passed and 2 skipped on `net10.0-windows` and 1063 passed and 2 skipped on `net8.0-windows` in each. That
+  does not replace the manual check on an Arm64 PC, where someone prints and looks at the result.
 
 Not verified yet (they are on the [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)): running on an Arm64
 PC, physical printers (duplex, network printers), and printing from a Windows service, a scheduled task

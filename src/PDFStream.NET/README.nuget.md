@@ -139,6 +139,8 @@ Visual Studio package manager. The package, the assembly and the namespace are a
 > 1123 tests passed and 1 was skipped, on `net8.0-windows` 1064 passed and 1 was skipped, in both kinds of process; the
 > skipped test needs a printer that machine does not have. The package was also used from a separate app that printed
 > through it, in its own process and in a worker process, on both frameworks, as a 64-bit and as a 32-bit program.
+> On 2026-12-30 the test suite also passed on GitHub's x64 and Arm64 runners, with 2 tests skipped on each framework; that
+> does not replace the manual check on an Arm64 PC.
 >
 > **Reported, not verified:** one real print through an installed print service on one PC was reported as
 > working. That is a single report, so the checklist row for Windows services stays open.

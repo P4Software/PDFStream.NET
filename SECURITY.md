@@ -165,7 +165,8 @@ open to the same account only, and your program checks that the process which co
   recognised for certain, or Windows would not delete it. This concerns mostly 32-bit workers. See
   [The print job of a worker that did not finish](docs/usage.md#the-print-job-of-a-worker-that-did-not-finish).
 - Not verified: a Windows service, IIS, the accounts `SYSTEM`, `LocalService` and `NetworkService` and application pool
-  identities, printers on a print server, physical printers, drivers other than *Microsoft Print to PDF*, and Arm64.
+  identities, printers on a print server, physical printers, drivers other than *Microsoft Print to PDF*, and an
+  Arm64 PC (the automated tests, which also print through a worker, passed on GitHub's Arm64 runner).
 
 ### Values that must not come from an untrusted source
 

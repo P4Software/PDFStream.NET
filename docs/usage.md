@@ -658,7 +658,8 @@ physical printers and other drivers, printers shared by a print server (where th
 name of this computer decide whether a job is recognised; when in doubt, nothing is removed), a PC whose name is longer
 than 15 characters (the library compares with the short name Windows keeps for it, of at most 15 characters; if Windows
 writes another one on the job, nothing is removed and `printJob` is `NotIdentified`), a Windows service, IIS, accounts such
-as `SYSTEM`, `NetworkService` or an application pool identity, and Arm64.
+as `SYSTEM`, `NetworkService` or an application pool identity, and an Arm64 PC (the automated tests, which also print through
+a worker and remove its unfinished job, passed on GitHub's Arm64 runner).
 
 ## Several threads at once
 

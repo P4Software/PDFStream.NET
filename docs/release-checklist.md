@@ -44,9 +44,17 @@ Print to PDF has no paper, no tray, no duplex unit and no queue that can go offl
 | Real-print tests, x86 (32-bit) host, net10.0-windows, on the code of 1.0.0-rc.3 | Windows 11 x64 developer workstation | 2026-12-29 | Pass (14 of 14), in the full suite with `--arch x86 --framework net10.0-windows`, which also prints through worker processes (1124 tests, Release: 1123 passed, 1 skipped, see below) | |
 | Real-print tests, x64 host, net8.0-windows, on the code of 1.0.0-rc.3 | Windows 11 x64 developer workstation | 2026-12-29 | Pass (14 of 14), in the full net8.0-windows suite, which also prints through worker processes (1065 tests, Release: 1064 passed, 1 skipped, see below) | |
 | Real-print tests, x86 (32-bit) host, net8.0-windows, on the code of 1.0.0-rc.3 | Windows 11 x64 developer workstation | 2026-12-29 | Pass (14 of 14), in the full suite with `--arch x86 --framework net8.0-windows`, which also prints through worker processes (1065 tests, Release: 1064 passed, 1 skipped, see below) | |
+| Full suites, x64 host, both frameworks, on the code of 1.0.0-rc.3 | GitHub-hosted runner, `windows-latest` (x64) | 2026-12-30 | Pass, in the CI job "Build, test and pack (windows-latest)". The full suites contain the real-print tests and also print through worker processes (net10.0-windows: 1124 tests, 1122 passed, 2 skipped; net8.0-windows: 1065 tests, 1063 passed, 2 skipped; Release, see below) | |
+| Full suites, x86 (32-bit) host, both frameworks, on the code of 1.0.0-rc.3 | GitHub-hosted runner, `windows-latest`, in a 32-bit process | 2026-12-30 | Pass, in the CI job "Test in a 32-bit process (windows-latest, x86)". The full suites contain the real-print tests and also print through worker processes (net10.0-windows: 1124 tests, 1122 passed, 2 skipped; net8.0-windows: 1065 tests, 1063 passed, 2 skipped; Release, see below) | |
+| Full suites, Arm64 host, both frameworks, on the code of 1.0.0-rc.3 | GitHub-hosted runner, `windows-11-arm`, built and run natively on Arm64 | 2026-12-30 | Pass, in the CI job "Build and test on Arm64 (windows-11-arm)". The full suites contain the real-print tests and also print through worker processes (net10.0-windows: 1124 tests, 1122 passed, 2 skipped; net8.0-windows: 1065 tests, 1063 passed, 2 skipped; Release, see below) | |
 
 The test skipped on 2026-12-29 is about paper sources. It needs the printer *Microsoft XPS Document Writer*, which is not
 installed on that machine. It is not one of the real-print tests.
+
+The two tests skipped on 2026-12-30 are the same in all three jobs. `PrinterLocatorTests.Known_paper_source_is_applied_ignoring_case`
+is that same test: the runners do not have that printer either. `WorkerPrintTests.A_relative_output_file_is_taken_from_the_folder_of_the_caller`
+is skipped because the temporary folder there is on another drive than the current folder. The run was for commit 856aed9.
+The Arm64 job does not replace the manual check on an Arm64 PC in section 2.1, where someone prints and looks at the result.
 
 What the 14 tests cover: three pages in, three pages out and none blank; five pages of mixed sizes and
 orientations; pages at actual size, small ones and ones of 200 x 200 inches, with plain content, an image mask and a

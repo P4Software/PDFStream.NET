@@ -126,7 +126,8 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
 - PDFium is updated from 160.0.8165 to 162.0.8244 (package `bblanchon.PDFium.Win32`). Before the update, the public
   headers of both builds were compared for every function, structure and constant PDFStream.NET uses: none of them
   changed, and the new `pdfium.dll` exports all the functions on x64, x86 and Arm64. The full test suite gave the
-  same results as before on both frameworks, in a 64-bit and in a 32-bit process. Arm64 was not run.
+  same results as before on both frameworks, in a 64-bit and in a 32-bit process. Arm64 was not
+  part of that comparison; the suites have since passed on GitHub's Arm64 runner (see Verified below).
 - `THIRD-PARTY-NOTICES.md` is redone for that build. Its release archives have new licence files for Brotli, libyuv
   and the Rust Standard Library and no longer have one for libpng. The Rust file alone is about 2.6 MB, so it is not
   reproduced in the notices, which stay at about 0.15 MB: it is a second file, and the notices state its size and
@@ -179,8 +180,10 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
   the job stops with `UnknownError` and a new message, in English and Spanish, that names the page and says what to
   do. A PDF whose pages do not share a content array prints as before.
 
-None of the new or changed workflows has run on GitHub yet; they have only been checked on a developer machine. The
-Dependabot configuration and the ruleset have not been used either.
+Of the new and changed workflows, only CI has run on GitHub: it passed there on 2026-12-30 (see Verified below). The
+publish workflow and the weekly workflow "Test with the newest PDFium" have not run there yet; they have only been checked
+on a developer machine. The Dependabot configuration and the ruleset have not been used either: the first acts only once
+it is on `main`, the second only once it is imported in the repository settings.
 
 ### Verified
 
@@ -204,10 +207,23 @@ On one Windows 11 x64 machine, .NET SDK 10.0.405, on 2026-12-29:
 - The same app with a Spanish UI culture, a worker process and the name of a printer that does not exist: `PrinterNotFound`
   with the message in Spanish.
 
+On GitHub-hosted runners, on 2026-12-30:
+
+- The CI workflow passed for pull request #3, on commit 856aed9, in all three jobs: a 64-bit process on an x64 runner
+  (`windows-latest`), a 32-bit (x86) process on `windows-latest`, and a native build and run on an Arm64 runner
+  (`windows-11-arm`). Each job gave the same numbers: `net10.0-windows` 1124 tests, 1122 passed, 2 skipped;
+  `net8.0-windows` 1065 tests, 1063 passed, 2 skipped. The suites include the real prints to *Microsoft Print to PDF*, in
+  the test process and in a worker process. The two skipped tests are the same in every job:
+  `PrinterLocatorTests.Known_paper_source_is_applied_ignoring_case` needs the printer *Microsoft XPS Document Writer*,
+  which is not installed there, and `WorkerPrintTests.A_relative_output_file_is_taken_from_the_folder_of_the_caller` cannot
+  run there because the temporary folder is on another drive than the current folder. The first job also packed
+  `PDFStream.NET.1.0.0-rc.3.nupkg`, and the package check passed.
+
 ### Not verified
 
 Physical printers, drivers other than *Microsoft Print to PDF*, Arm64 hardware, a Windows service, a scheduled task, IIS,
-service accounts and application pool identities, a print server, and the workflows on GitHub.
+service accounts and application pool identities, a print server, and, on GitHub, the publish workflow and the weekly
+workflow "Test with the newest PDFium".
 
 ## 1.0.0-rc.2 - prepared on 2026-11-21, never published
 
