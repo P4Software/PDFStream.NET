@@ -40,7 +40,7 @@ public sealed class SystemConsoleIo : IConsoleIo
     public void WaitForKey()
     {
         Console.WriteLine();
-        Console.WriteLine("Press any key to close this window...");
+        Console.WriteLine(Texts.Get("PressAnyKey"));
         try
         {
             Console.ReadKey(intercept: true);

@@ -27,10 +27,11 @@ public sealed class PrinterStatusCheckTests
     {
         var probe = FakeStatusProbe.Reading(status, attributes);
 
-        PrintStatus result = PrinterStatusCheck.Check(probe, Printer, out string message);
+        PrintStatus result = PrinterStatusCheck.Check(probe, Printer, out string message, out string? details);
 
         Assert.Equal(PrintStatus.PrinterUnavailable, result);
         Assert.Equal(ExpectedMessage(cause), message);
+        Assert.Null(details); // a state someone set, not an error
         Assert.Contains(Printer, message);
         Assert.Equal([Printer], probe.Asked);
     }
@@ -148,6 +149,19 @@ public sealed class PrinterStatusCheckTests
         Assert.Contains("Print Spooler", message);
     }
 
+    /// <summary>A queue that cannot be opened carries the failed Windows call and its error code in the details, not in the message.</summary>
+    [Fact]
+    public void Queue_that_cannot_be_opened_gives_the_windows_error_code_in_the_details()
+    {
+        PrinterStatusCheck.Check(new FakeStatusProbe(PrinterStatusReadOutcome.CannotOpen) { ErrorCode = 5 }, Printer, out string refused, out string? refusedDetails);
+        PrinterStatusCheck.Check(new FakeStatusProbe(PrinterStatusReadOutcome.SpoolerNotRunning) { ErrorCode = 1722 }, Printer, out string stopped, out string? stoppedDetails);
+
+        Assert.Equal(Messages.PrinterCannotBeOpened(Printer), refused);
+        Assert.StartsWith("OpenPrinter failed with Win32 error 5 (", refusedDetails);
+        Assert.Equal(Messages.SpoolerNotRunning(), stopped);
+        Assert.StartsWith("OpenPrinter failed with Win32 error 1722 (", stoppedDetails);
+    }
+
     /// <summary>The real probe reads Microsoft Print to PDF, which is a ready queue: not blocked.</summary>
     [Fact]
     public void Real_probe_reads_Microsoft_Print_to_PDF_as_not_blocked()
@@ -155,10 +169,11 @@ public sealed class PrinterStatusCheckTests
         bool installed = SystemPrinterCatalog.Instance.GetInstalledPrinterNames().Contains(PdfPrinter, StringComparer.OrdinalIgnoreCase);
         Assert.SkipUnless(installed, $"The '{PdfPrinter}' printer is not installed on this machine, so the real status probe cannot be checked.");
 
-        PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PdfPrinter, out uint status, out uint attributes);
+        PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PdfPrinter, out uint status, out uint attributes, out int errorCode);
         PrintStatus result = PrinterStatusCheck.Check(WinspoolPrinterStatusProbe.Instance, PdfPrinter, out string message);
 
         Assert.Equal(PrinterStatusReadOutcome.Read, outcome);
+        Assert.Equal(0, errorCode);
         Assert.Equal(PrintStatus.Ok, result);
         Assert.Equal(Messages.Ok(), message);
 
@@ -167,13 +182,14 @@ public sealed class PrinterStatusCheckTests
         Assert.True((attributes & 0x40u) != 0, $"Expected the LOCAL attribute, got status 0x{status:X8}, attributes 0x{attributes:X8}.");
     }
 
-    /// <summary>The real probe on a printer that does not exist reports that it cannot be opened, instead of throwing.</summary>
+    /// <summary>The real probe on a printer that does not exist reports that it cannot be opened, with the Windows error code, instead of throwing.</summary>
     [Fact]
     public void Real_probe_on_an_unknown_printer_reports_it_cannot_be_opened()
     {
-        PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead("No such printer " + Guid.NewGuid().ToString("N"), out _, out _);
+        PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead("No such printer " + Guid.NewGuid().ToString("N"), out _, out _, out int errorCode);
 
         Assert.Equal(PrinterStatusReadOutcome.CannotOpen, outcome);
+        Assert.Equal(1801, errorCode); // ERROR_INVALID_PRINTER_NAME
     }
 
     /// <summary>

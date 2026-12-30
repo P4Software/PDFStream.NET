@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using PDFStream.NET.Diagnostics;
 
 namespace PDFStream.NET.Engine;
 
@@ -15,7 +16,8 @@ internal delegate int PageFlattener(IntPtr page, int usage);
 
 /// <summary>
 /// Copies pages of a document, in one call, to a new position in the same document (PDFium's
-/// <c>FPDF_ImportPagesByIndex</c>, with the document as both source and destination, in production). A seam so
+/// <c>FPDF_ImportPagesByIndex</c>, with the document as both source and destination, in production). It is called
+/// once for all pages with form fields, and again for a single page that needs a private copy. A seam so
 /// tests can make copying fail, change the copies or count the calls.
 /// </summary>
 /// <param name="document">The document (an FPDF_DOCUMENT); the pages are copied within it.</param>
@@ -35,6 +37,12 @@ internal enum PagePreparation
     Copy,
 
     /// <summary>
+    /// The page's fields were flattened into a copy of the page made in an import call of its own, because the copy
+    /// made together with the others shares its content with them and had been changed by their flattening.
+    /// </summary>
+    PrivateCopy,
+
+    /// <summary>
     /// The copy could not be used, so the fields were flattened into the page itself. A page that inherits its
     /// /Resources from the page tree loses what it draws through them (the documented limitation).
     /// </summary>
@@ -42,18 +50,27 @@ internal enum PagePreparation
 
     /// <summary>The fields could not be flattened at all; the page is drawn as it is, its fields blank.</summary>
     DrawnAsItIs,
+
+    /// <summary>
+    /// The page is not drawn at all: its copy showed that it shares its content array with other pages, and no private
+    /// copy could be made. Every request for it throws <see cref="PageContentChangedException"/>.
+    /// </summary>
+    Refused,
 }
 
 /// <summary>
-/// Why a page with form fields was not printed from its copy (<see cref="PagePreparation.InPlace"/> or
-/// <see cref="PagePreparation.DrawnAsItIs"/>); <see cref="None"/> when it was, or when it has no fields.
+/// Why a page with form fields was not printed from the copy made together with the others
+/// (<see cref="PagePreparation.PrivateCopy"/>, <see cref="PagePreparation.InPlace"/> or
+/// <see cref="PagePreparation.DrawnAsItIs"/>); <see cref="None"/> when it was, or when it has no fields. For
+/// <see cref="PagePreparation.Refused"/> it says why no private copy could be made: <see cref="OverBudget"/> or
+/// <see cref="CopyFailed"/>.
 /// </summary>
 internal enum CopyRejection
 {
     /// <summary>Nothing was rejected: the copy was used, or the page has no form fields.</summary>
     None,
 
-    /// <summary>No copy was made: the PDF is larger than the copy budget.</summary>
+    /// <summary>No copy was made: the PDF is larger than the copy budget, or than what is left of it.</summary>
     OverBudget,
 
     /// <summary>No copy of this page was made: it was not among the pages planned when the one copy was made.</summary>
@@ -70,6 +87,13 @@ internal enum CopyRejection
 
     /// <summary>The copy carries fewer or more annotations than the page (a damaged reference drops them all).</summary>
     AnnotationsLost,
+
+    /// <summary>
+    /// The copy's content does not have the number of objects it should: as many as the page's before it is flattened,
+    /// and at most one more afterwards. The copies share one content array, and flattening another copy added its
+    /// drawing to it. A private copy is made instead; when that is not possible, the page is refused.
+    /// </summary>
+    ObjectCountDiffers,
 
     /// <summary>The copy and the page draw differently (layers are the known cause), or they could not be compared.</summary>
     LooksDifferent,
@@ -102,14 +126,15 @@ internal enum CopyRejection
 /// on itself, what its page inherits from the page tree (MediaBox, CropBox, Rotate and Resources), and the copies
 /// get their own copies of the objects the pages use. Because it is one call, an object that several pages share
 /// (one /Resources dictionary for the whole document and its images, for example) is copied once, not once per
-/// page. The copy is made at most once per document, and only when the PDF is no larger than the copy budget
+/// page. This is done at most once per document, and only when the PDF is no larger than the copy budget
 /// (<see cref="DefaultCopyBudgetBytes"/>). The pages themselves are not flattened if it can be avoided: flattening
 /// adds its result to the page's own /Resources, creating an empty one when the page inherits them, and that empty
 /// dictionary hides the inherited fonts, images and XObjects, so the page content that uses them would disappear
 /// from the paper.</item>
 /// <item>When a page with fields is drawn for the first time, its copy is checked. It must carry as many
-/// annotations as the page (PDFium's copy drops a whole annotation list when one entry cannot be resolved), and
-/// the copy and the page are drawn small and compared (within a fixed pixel budget; a page too odd in size or
+/// annotations as the page (PDFium's copy drops a whole annotation list when one entry cannot be resolved) and its
+/// content must have as many objects (see "Pages that share one content array" below), and the copy and the page are
+/// drawn small and compared (within a fixed pixel budget; a page too odd in size or
 /// shape to compare counts as not verified). The copy is used only if it draws exactly the same pixels. It does
 /// not when something on the page depends on which object it refers to rather than on what the object contains;
 /// optional content (layers) is the known case, because the document's layer settings name the page's layer
@@ -125,14 +150,16 @@ internal enum CopyRejection
 /// exactly the page's size, lost annotations, draws differently or could not be flattened. Flattening into the
 /// page keeps its layers right; a page that also inherits its /Resources loses what it draws through them, which
 /// is the documented limitation. Only when that fails too is the page drawn as it is (its fields blank, as
-/// before form fields were handled), so preparing a page never makes a print fail.
+/// before form fields were handled). So a page whose fields cannot be prepared is still printed. The one exception
+/// is a page that shares its content array with other pages and could show wrong field values, or could not be given a
+/// copy of its own; it is refused, as described next.
 /// </para>
 /// <para>
 /// From then on the copy (or the flattened page) is drawn for the page, through the vector path as before,
 /// fields included. The copies lie after the last page the document reports, so no page index reaches them:
 /// <see cref="PageCount"/> and the page sizes stay those of the PDF. Documents without form fields are never
 /// touched. The cost falls on documents with fields only: every planned page is read once more to find the
-/// fields, each page with fields is drawn twice at low resolution for the comparison and read once more, and the
+/// fields, each page with fields is drawn twice at low resolution for the comparison and read twice more, and the
 /// copies hold one copy of the objects those pages refer to (their raw data, at most what the PDF file holds)
 /// until the document is closed. One thing is still repeated per page: an attribute a page inherits as a direct
 /// value (a /Resources dictionary written inline on the /Pages node, for example) is cloned onto every copy, so
@@ -141,19 +168,56 @@ internal enum CopyRejection
 /// and still print only their page content; the bundled PDFium is built without XFA.
 /// </para>
 /// <para>
-/// KNOWN LIMITATION (three or more form pages that share one indirect /Contents array). The copies, made in one
-/// import call, share the cloned content array, and PDFium's flatten edits that array in place and names its
-/// drawing after the first free /FFTn in the shared /XObject dictionary. So the second page's copy also draws
-/// the first page's field. The pixel comparison catches that first contaminated copy (when the fields leave ink)
-/// and the page takes the in-place fallback, but that flattens the page's ORIGINAL content array, which is
-/// shared with the other original pages: from the third page on, the original and the copy differ as well, so
-/// those pages also go in place and keep the drawing of the second page. The result is that later pages also
-/// print the fields of earlier pages (page 3 shows page 2's field, page 4 shows the fields of pages 2 and 3),
-/// with status Ok. It needs a PDF whose form pages share one indirect /Contents array and one indirect
-/// /Resources dictionary, which is rare. Fixing it needs private objects per copy (one import call per page),
-/// which brings back the memory growth the single call avoids, and PDFium has no call to unshare the array. It is
-/// pinned by a characterization test (the one with Known_limitation in its name in FormFieldRenderingTests):
-/// whoever fixes this must change that test and the limitation text in the documentation.
+/// Pages that share one content array. Several pages may name one and the same indirect /Contents array. PDFium's
+/// flatten adds its drawing (<c>/FFTn Do</c>, with the first name that is free in the page's /XObject resources) to
+/// that array in place, so every page that uses the array gets it as well, and draws the other page's fields when it
+/// also shares the resources. The copies made in one import call share the cloned array in the same way. Left alone,
+/// a page would print another page's field values and the result would be Ok. Pages with a resource dictionary each
+/// (they inherit one that is written inline) use the same name for different drawings, so they do not draw each
+/// other's fields but their own once more with every flatten, and a see-through field gets darker each time. Three
+/// things prevent both:
+/// </para>
+/// <list type="number">
+/// <item>A copy is used only if its content has as many objects as the page's. That also finds a field that leaves
+/// no ink (a blank one, for example), which comparing pictures cannot. After it was flattened it may have one object
+/// more, and no more: one flatten adds one object however many annotations it draws. More than that means that the
+/// array already held a drawing with the same name, and that the page's own fields are drawn more than once. A copy
+/// carries its resources on itself, so nothing hides what the flatten added.</item>
+/// <item>A copy rejected for that reason is replaced by a private one: the page is imported once more, in a call of
+/// its own, which gives the copy a content array nothing else uses. It is checked and flattened like the first copy.
+/// Every import call can cost as much memory as the PDF is large, so all of them together, the first included, stay
+/// within the copy budget. When the budget is used up, or the import fails, the page is refused with
+/// <see cref="PageContentChangedException"/> and not flattened itself: its array is known to be shared by then, so
+/// flattening it would change the other pages for certain, and could drop what the page draws through inherited
+/// resources without a trace. A private copy that was made but cannot be used for another reason (layers, for
+/// example) leaves the next step.</item>
+/// <item>Flattening a page itself stays the last resort, and it is the one step that can change other pages. So the
+/// objects of every page the document may still draw are counted before the first time it is done, and no page is
+/// drawn, then or later, unless it still has the number of objects it had when it was read or prepared. A page that
+/// has not is refused with <see cref="PageContentChangedException"/>, and the print job stops with a message that
+/// names it. So is a page that gained more than one object when it was flattened itself, which cannot be undone. (A
+/// copy that was changed later is first replaced by a private one, if possible.)</item>
+/// </list>
+/// <para>
+/// What is left is a job that fails instead of printing wrong values: in a PDF whose pages share one content array,
+/// when a private copy cannot be made, or when a page has to be flattened itself (no page could be copied, or its
+/// copy draws differently because of layers). Pages that do not share a content array are never affected, because
+/// nothing changes their number of objects but their own flattening. The rule is "at most one object more", not
+/// "exactly one", because a flatten can also add none: damaged content (a string that is never closed, for example)
+/// can swallow the drawing, so that the fields are missing on paper, as they always were on such a page. PDFium has
+/// no call to give a page an array of its own, and none to tell which pages share one. One change is not noticed,
+/// because it adds no object: flattening a page itself whose whole content is one stream wraps that stream in q and
+/// Q, and if another page has the same stream in an array, followed by more content that relies on a scale or
+/// position the stream leaves behind, that content is drawn elsewhere. It puts no field value on another page. And
+/// one repeated drawing is not noticed: a page that inherits its /Resources loses the images and other objects it
+/// draws through them when it is flattened itself (the limitation above), and the objects lost can hide the ones
+/// gained. If the page shares its content array with a page that was flattened itself before, its own fields can then
+/// be drawn more than once, and see-through ones print darker. That too shows no other page's value, and it is
+/// accepted for a page that has lost part of its content already. With a pdfium.dll that cannot count objects (not
+/// the bundled one, which can count every page it loads) no copy is used, the first page flattened itself prints, and
+/// a later page that could not be counted is refused, with the technical reason in
+/// <see cref="PrintResult.Details"/>. The behaviour of PDFium this rests on is pinned by
+/// PdfiumAssumptionTests, and the results by SharedContentArrayTests.
 /// </para>
 /// </remarks>
 internal sealed class PdfiumDocument : IPdfDocument
@@ -166,6 +230,9 @@ internal sealed class PdfiumDocument : IPdfDocument
 
     /// <summary>The copy index of a page that has no copy (see <see cref="_copyOf"/>).</summary>
     private const int NoCopy = -1;
+
+    /// <summary>The object count of a page that is not known (see <see cref="_pageObjects"/>).</summary>
+    private const int NotCounted = -1;
 
     /// <summary>The resolution at which a page and its copy are drawn to check that they look the same.</summary>
     private const int ComparisonDpi = 72;
@@ -180,8 +247,11 @@ internal sealed class PdfiumDocument : IPdfDocument
     private const long ComparisonMaxBytes = 4L * ComparisonMaxPixels;
 
     /// <summary>
-    /// The copy budget: the largest PDF, in bytes (64 MB), whose pages with form fields are copied before their
-    /// fields are flattened. A larger PDF has the fields of every page flattened into the page itself.
+    /// The copy budget, in bytes (64 MB): the most that copying the pages with form fields before their fields are
+    /// flattened may cost, counting the size of the PDF for every import call. One call serves almost every PDF, so
+    /// this is the largest PDF whose pages are copied; a larger one has the fields of every page flattened into the
+    /// page itself. A page that shares its content array with others can need a call of its own, which is made only
+    /// while (calls made + 1) x (size of the PDF) stays within the budget; after that such a page is refused.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -189,7 +259,7 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// the copy of the objects the copied pages refer to (fonts, images, content streams, annotations): the one
     /// copy holds their raw, still compressed data once, which cannot be more than the file holds. The limit
     /// applies per document, so concurrent prints each have their own; forms and labels are almost always far
-    /// smaller than 64 MB. Going over it costs little: flattening into the page itself is exactly right for a page
+    /// smaller than 64 MB. A PDF larger than it loses little: flattening into the page itself is exactly right for a page
     /// that carries its own resources, and only a page that inherits them from the page tree loses what it draws
     /// through them.
     /// </para>
@@ -197,9 +267,10 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// What it does not bound: a value a page inherits directly (written inline on a /Pages node rather than as a
     /// separate object, typically a /Resources dictionary) is cloned onto the copy of every page with fields, in
     /// PDFium's parsed form, which takes far more memory than its text. Normally such a dictionary holds only a
-    /// few references and costs a few kilobytes per page. A deliberately inflated one does not: measured with the
-    /// bundled build on x64, an inline array of 100,000 numbers (195 KB of text) inherited by 100 pages with
-    /// fields, in a 1.2 MB PDF, grew private memory by about 600 MB while the pages were drawn.
+    /// few references and costs a few kilobytes per page. A deliberately inflated one does not: measured on x64
+    /// with PDFium 160.0.8165 and again with 162.0.8244, an inline array of 100,000 numbers (195 KB of text)
+    /// inherited by 100 pages with fields, in a PDF of just over 1 MB, grew private memory by about 600 MB while
+    /// the pages were drawn.
     /// </para>
     /// </remarks>
     internal const long DefaultCopyBudgetBytes = 64L * 1024 * 1024;
@@ -222,6 +293,33 @@ internal sealed class PdfiumDocument : IPdfDocument
     // written only while holding PdfiumLibrary.Sync.
     private readonly bool[] _appearancesBuilt;
 
+    // For each page, how many objects its own content has: as it was read, or, once the page itself was flattened, as
+    // it was afterwards. NotCounted until known. A page that has another number when it is loaded again was changed
+    // by the flattening of another page (see the class remarks). Read and written only while holding
+    // PdfiumLibrary.Sync.
+    private readonly int[] _pageObjects;
+
+    // The same for the flattened copy that is drawn for a page. Read and written only while holding
+    // PdfiumLibrary.Sync.
+    private readonly int[] _copyObjects;
+
+    // Whether a page itself has been flattened (or PDFium was asked to), the one step that can change the content of
+    // other pages. Read and written only while holding PdfiumLibrary.Sync.
+    private bool _flattenedInPlace;
+
+    // The page that was flattened itself most recently (meaningful only when _flattenedInPlace is set). Read and written
+    // only while holding PdfiumLibrary.Sync.
+    private int _lastFlattenedInPlace;
+
+    // Per page: why no private copy could be made for a page that needs one, or None. Such a page is refused every
+    // time; trying again would find its shared copy flattened already and mistake that for another problem. Read and
+    // written only while holding PdfiumLibrary.Sync.
+    private readonly CopyRejection[] _noPrivateCopy;
+
+    // How many import calls have been made, each charged with the size of the PDF. Read and written only while
+    // holding PdfiumLibrary.Sync.
+    private long _importCalls;
+
     // The size of the PDF, which stands in for the cost of the copy (see DefaultCopyBudgetBytes).
     private readonly long _sourceLength;
 
@@ -233,6 +331,14 @@ internal sealed class PdfiumDocument : IPdfDocument
     // What became of the one copy, for the reason a page without a copy reports. Read and written only while
     // holding PdfiumLibrary.Sync.
     private CopyOutcome _copyOutcome = CopyOutcome.NotAttempted;
+
+    // The report of the job this document is drawn for, or null when nobody listens to its events. Set before the first
+    // page is drawn.
+    private JobReport? _report;
+
+    // What there is to report about the page being drawn, kept until the lock is released (see DrawPage). Read and written
+    // only while holding PdfiumLibrary.Sync.
+    private PageFindings _findings;
 
     /// <summary>
     /// Wraps an open handle. The caller must hold <see cref="PdfiumLibrary.Sync"/>, because the page
@@ -258,6 +364,11 @@ internal sealed class PdfiumDocument : IPdfDocument
         _copyOf = new int[_drawnFrom.Length];
         Array.Fill(_copyOf, NoCopy);
         _appearancesBuilt = new bool[_drawnFrom.Length];
+        _pageObjects = new int[_drawnFrom.Length];
+        Array.Fill(_pageObjects, NotCounted);
+        _copyObjects = new int[_drawnFrom.Length];
+        _noPrivateCopy = new CopyRejection[PageCount];
+        Array.Fill(_copyObjects, NotCounted);
         _sourceLength = handle.SourceLength;
     }
 
@@ -278,9 +389,31 @@ internal sealed class PdfiumDocument : IPdfDocument
     internal long CopyBudgetBytes { get; set; } = DefaultCopyBudgetBytes;
 
     /// <summary>
+    /// How the objects of a loaded page are counted: PDFium's <c>FPDFPage_CountObjects</c> unless a test puts one that
+    /// fails (a negative number) in its place. The bundled build can count every page it loads, so this cannot be shown
+    /// with a PDF. Set it before the first page is drawn.
+    /// </summary>
+    internal Func<IntPtr, int> ObjectCounter { get; set; } = PdfiumNative.FPDFPage_CountObjects;
+
+    /// <summary>
+    /// Whether there is memory to draw a page of this many device pixels by way of bitmaps:
+    /// <see cref="DrawingMemory.IsAvailableFor"/> unless a test puts another answer in its place. Asked while the PDFium
+    /// lock is held, and only for a page that may need it.
+    /// </summary>
+    internal Func<Size, bool> HasDrawingMemory { get; set; } = DrawingMemory.IsAvailableFor;
+
+    /// <summary>
     /// Test hook: called once for every page, the first time it is drawn, with how it was prepared and, for a page
-    /// with form fields that was not printed from its copy, why. Called while the PDFium lock is held, so it must
-    /// not call back into the document. <see langword="null"/> (the default) in production.
+    /// with form fields that was not printed from the copy made together with the others, why. Called once more for a
+    /// page whose copy was changed later by the flattening of another copy, when a private copy takes its place. A page
+    /// refused because no private copy could be made is reported once, as <see cref="PagePreparation.Refused"/> with
+    /// the reason, just before the exception; asking for it again throws without a call. The other refusals have no
+    /// report of their own: a page changed by another is refused before it is prepared (no call), a page that draws
+    /// its fields twice after it was flattened itself has been reported as <see cref="PagePreparation.InPlace"/>, and
+    /// a changed copy that cannot be replaced keeps the report from when it was first drawn.
+    /// Called while the PDFium lock is held, so it must not call back into the document. <see langword="null"/> (the
+    /// default) in production, where the same is reported as an event, after the lock is released (see
+    /// <see cref="ReportTo"/>).
     /// </summary>
     internal Action<int, PagePreparation, CopyRejection>? PagePrepared { get; set; }
 
@@ -288,7 +421,11 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// <remarks>
     /// Only the first call before the pages with form fields are prepared counts: those pages are found among
     /// the planned ones (instead of among every page of the PDF) and copied together. Nothing is read from the PDF
-    /// here, so a document without form fields costs nothing.
+    /// here, so a document without form fields costs nothing. A page outside the planned ones can still be drawn,
+    /// except when it is first asked for after another page was flattened itself: it was not counted before that, so
+    /// nothing can show that it does not carry the other page's fields, and it is refused
+    /// (<see cref="PageContentChangedException"/>). Counting every page of the PDF just in case would make a job of
+    /// two pages read a thousand. A print job plans all its pages, so this never happens to one.
     /// </remarks>
     public void PlanToDraw(IReadOnlyList<int> pageIndices)
     {
@@ -320,6 +457,9 @@ internal sealed class PdfiumDocument : IPdfDocument
     }
 
     /// <inheritdoc/>
+    public void ReportTo(JobReport report) => _report = report;
+
+    /// <inheritdoc/>
     public SizeF GetPageSizePoints(int pageIndex)
     {
         ValidatePageIndex(pageIndex);
@@ -339,6 +479,25 @@ internal sealed class PdfiumDocument : IPdfDocument
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// The origin of the device context is moved to the top-left corner of the page, and PDFium draws at (0, 0). It has
+    /// to: PDFium draws a page with an image mask, or with a blend mode other than Normal and Multiply, into a bitmap of
+    /// the page's size first, at the offset it was given, and then puts that bitmap on the device context at (0, 0)
+    /// whatever the offset was. With the offset passed on, such a page lost a strip as wide as the offset on the right
+    /// and at the bottom, or all of it (<c>FPDF_RenderPage</c> in fpdf_view.cpp, PDFium 162.0.8244; also measured).
+    /// Every other page lands on the same pixels either way.
+    /// </para>
+    /// <para>
+    /// For such a page PDFium allocates 4 bytes for every pixel of <paramref name="destinationPixels"/>, and on a
+    /// printer twice that, wherever the rectangle lies, so the caller must not pass one that is far larger than the
+    /// sheet. When the first bitmap cannot be allocated PDFium says so. When the second one cannot, or when GDI has no room
+    /// left to pass the picture on, it reports success and the sheet stays blank. So for a page that can take that way
+    /// (<see cref="MayNeedBitmaps"/>) this method first checks that the memory can be had, and says that it could not draw
+    /// when it cannot. That leaves only a race: another thread of the program can take the memory between the check and
+    /// PDFium's own allocation.
+    /// </para>
+    /// </remarks>
     public void RenderToDeviceContext(int pageIndex, IntPtr hdc, Rectangle destinationPixels, bool forPrinting, int quarterTurns)
     {
         ValidatePageIndex(pageIndex);
@@ -355,35 +514,74 @@ internal sealed class PdfiumDocument : IPdfDocument
 
         int flags = PdfiumNative.RenderAnnotations | (forPrinting ? PdfiumNative.RenderForPrinting : 0);
 
-        lock (PdfiumLibrary.Sync)
+        DrawPage(pageIndex, page =>
         {
-            WithPage(pageIndex, page =>
+            if (MayNeedBitmaps(page) && !HasDrawingMemory(destinationPixels.Size))
             {
-                // PDFium adds the page's own /Rotate to this rotation itself, so quarterTurns is
-                // relative to the page as it is displayed (0 draws it exactly as a viewer shows it).
-                int rendered = PdfiumNative.FPDF_RenderPage(
+                throw new NoDrawingMemoryException(pageIndex);
+            }
+
+            // PDFium adds the page's own /Rotate to this rotation itself, so quarterTurns is
+            // relative to the page as it is displayed (0 draws it exactly as a viewer shows it).
+            bool rendered = GdiNative.WithOrigin(
+                hdc,
+                destinationPixels.Location,
+                () => PdfiumNative.FPDF_RenderPage(
                     hdc,
                     page,
-                    destinationPixels.X,
-                    destinationPixels.Y,
+                    0,
+                    0,
                     destinationPixels.Width,
                     destinationPixels.Height,
                     quarterTurns,
-                    flags);
-                if (rendered == 0)
-                {
-                    throw new InvalidOperationException($"PDFium could not draw page {pageIndex + 1} on the device context.");
-                }
-            });
+                    flags) != 0,
+                out WindowsCallFailure? failure);
+            if (!rendered)
+            {
+                _findings.FailedCall = failure;
+                throw new InvalidOperationException($"PDFium could not draw page {pageIndex + 1} on the device context.");
+            }
+        });
+    }
+
+    /// <summary>
+    /// Whether PDFium may draw this page on a device context by way of bitmaps of the page's size. It never says no for a
+    /// page PDFium does that with, but it says yes for some that PDFium draws directly.
+    /// </summary>
+    /// <remarks>
+    /// <c>FPDF_RenderPage</c> does it for a page that needs background alpha, which is exactly what
+    /// <c>FPDFPage_HasTransparency</c> returns, and for a page with an image mask, which no public function tells. The
+    /// parser notes an image mask only right after it has added the image to the objects of the content it is reading
+    /// (<c>AddImageMaskBoundingBox</c> in cpdf_streamcontentparser.cpp, for image XObjects and inline images), and the
+    /// content of a form XObject, a pattern or a Type 3 glyph is read into an object list of its own and its masks are
+    /// not passed on. So a page with an image mask always has an image among its top-level objects. Whether that image is
+    /// a mask can only be learned by decoding it, which is not worth it. Read at chromium/8244; PdfiumAssumptionTests pins it.
+    /// </remarks>
+    /// <param name="page">The loaded page that is about to be drawn.</param>
+    internal static bool MayNeedBitmaps(IntPtr page)
+    {
+        if (PdfiumNative.FPDFPage_HasTransparency(page) != 0)
+        {
+            return true;
         }
+
+        int count = PdfiumNative.FPDFPage_CountObjects(page);
+        for (int i = 0; i < count; i++)
+        {
+            if (PdfiumNative.FPDFPageObj_GetType(PdfiumNative.FPDFPage_GetObject(page, i)) == PdfiumNative.PageObjectImage)
+            {
+                return true;
+            }
+        }
+
+        return count < 0;
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The page is rendered with the printing flag. In PDFStream.NET a page bitmap is only ever the
-    /// fallback for a printer that refuses device-context rendering (or a check of printed
-    /// output), so it must look exactly like the device-context path with
-    /// <c>forPrinting: true</c>.
+    /// The page is rendered with the printing flag. It serves to check printed output, so it must look exactly like the
+    /// device-context path with <c>forPrinting: true</c>. Printing itself uses <see cref="RenderRegion"/>, because the
+    /// size of this bitmap is whatever the PDF says.
     /// </remarks>
     public Bitmap RenderToBitmap(int pageIndex, int dpi, int quarterTurns)
     {
@@ -397,17 +595,37 @@ internal sealed class PdfiumDocument : IPdfDocument
         int width = ToPixels(sideways ? sizePoints.Height : sizePoints.Width, dpi);
         int height = ToPixels(sideways ? sizePoints.Width : sizePoints.Height, dpi);
 
-        var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        Bitmap bitmap = RenderRegion(pageIndex, new Size(width, height), new Rectangle(0, 0, width, height), quarterTurns);
+        bitmap.SetResolution(dpi, dpi);
+        return bitmap;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The page is rendered with the printing flag, like every page this library draws, so that a page printed as
+    /// pictures looks like one printed as drawing commands.
+    /// </remarks>
+    public Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns)
+    {
+        ValidatePageIndex(pageIndex);
+        ValidateQuarterTurns(quarterTurns);
+        if (pagePixels.Width <= 0 || pagePixels.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pagePixels), pagePixels, "The page must have a positive width and height.");
+        }
+
+        if (region.Width <= 0 || region.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(region), region, "The region must have a positive width and height.");
+        }
+
+        var bitmap = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppArgb);
         try
         {
-            bitmap.SetResolution(dpi, dpi);
-            BitmapData pixels = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            BitmapData pixels = bitmap.LockBits(new Rectangle(Point.Empty, region.Size), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
             try
             {
-                lock (PdfiumLibrary.Sync)
-                {
-                    WithPage(pageIndex, page => RenderInto(page, pixels, pageIndex, quarterTurns));
-                }
+                DrawPage(pageIndex, page => RenderInto(page, pixels, pageIndex, new Rectangle(-region.X, -region.Y, pagePixels.Width, pagePixels.Height), quarterTurns));
             }
             finally
             {
@@ -442,7 +660,13 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// Points PDFium at the locked GDI+ pixels, paints them white and renders the page into them.
     /// Must be called while holding <see cref="PdfiumLibrary.Sync"/>.
     /// </summary>
-    private static void RenderInto(IntPtr page, BitmapData pixels, int pageIndex, int quarterTurns)
+    /// <param name="page">The loaded page.</param>
+    /// <param name="pixels">The locked pixels.</param>
+    /// <param name="pageIndex">The page's index, for the message.</param>
+    /// <param name="placement">Where the whole page lies, in pixels from the top-left corner of the bitmap. PDFium draws
+    /// only what falls inside the bitmap.</param>
+    /// <param name="quarterTurns">Extra clockwise quarter turns.</param>
+    private static void RenderInto(IntPtr page, BitmapData pixels, int pageIndex, Rectangle placement, int quarterTurns)
     {
         // PDFium draws straight into the GDI+ bitmap's memory (same BGRA layout), so no pixel copy
         // is needed. Destroying the PDFium bitmap afterwards leaves that memory untouched.
@@ -460,10 +684,10 @@ internal sealed class PdfiumDocument : IPdfDocument
             PdfiumNative.FPDF_RenderPageBitmap(
                 pdfBitmap,
                 page,
-                0,
-                0,
-                pixels.Width,
-                pixels.Height,
+                placement.X,
+                placement.Y,
+                placement.Width,
+                placement.Height,
                 quarterTurns,
                 PdfiumNative.RenderAnnotations | PdfiumNative.RenderForPrinting);
         }
@@ -474,18 +698,97 @@ internal sealed class PdfiumDocument : IPdfDocument
     }
 
     /// <summary>
+    /// Runs <see cref="WithPage"/> under the PDFium lock, and raises the events about the page once the lock is released:
+    /// a listener runs inside the call that raises an event, and a slow one must not hold up every other print in the
+    /// process. They are raised whether or not the page could be drawn.
+    /// </summary>
+    private void DrawPage(int pageIndex, Action<IntPtr> action)
+    {
+        PageFindings findings = default;
+        try
+        {
+            lock (PdfiumLibrary.Sync)
+            {
+                try
+                {
+                    WithPage(pageIndex, action);
+                }
+                finally
+                {
+                    findings = _findings;
+                    _findings = default;
+                }
+            }
+        }
+        finally
+        {
+            if (_report is not null)
+            {
+                Report(_report, pageIndex, findings);
+            }
+        }
+    }
+
+    /// <summary>Raises the events about a page. The PDFium lock must not be held.</summary>
+    private static void Report(JobReport report, int pageIndex, PageFindings findings)
+    {
+        if (findings.Preparation != PagePreparation.NoFormFields)
+        {
+            report.FormPagePrepared(pageIndex, findings.Preparation, findings.Rejection);
+        }
+
+        if (findings.FailedCall is WindowsCallFailure failure)
+        {
+            report.WindowsCallFailed(failure);
+        }
+    }
+
+    /// <summary>
+    /// Passes on how a page was prepared: to the test hook at once, and to the event that is raised when the lock is
+    /// released. Must be called while holding <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    private void Prepared(int pageIndex, PagePreparation how, CopyRejection why)
+    {
+        _findings.Preparation = how;
+        _findings.Rejection = why;
+        PagePrepared?.Invoke(pageIndex, how, why);
+    }
+
+    /// <summary>
     /// Loads what is drawn for a page (the page itself, or its printable copy once it has one), prepares the
     /// page the first time it is drawn (see the class remarks), runs <paramref name="action"/> on it and always
     /// closes it again. Must be called while holding <see cref="PdfiumLibrary.Sync"/>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">PDFium could not load the page.</exception>
+    /// <exception cref="PageContentChangedException">The page could show another page's fields, or its own more than
+    /// once.</exception>
     private void WithPage(int pageIndex, Action<IntPtr> action)
     {
         UseHandle(document =>
         {
-            bool firstDraw = _drawnFrom[pageIndex] == NotPrepared;
-            IntPtr page = LoadPage(document, firstDraw ? pageIndex : _drawnFrom[pageIndex], pageIndex);
+            ThrowIfNoPrivateCopy(pageIndex);
+            int drawnFrom = _drawnFrom[pageIndex];
+            bool firstDraw = drawnFrom == NotPrepared;
+            IntPtr page = LoadPage(document, firstDraw ? pageIndex : drawnFrom, pageIndex);
             try
             {
+                if (!firstDraw && drawnFrom != pageIndex)
+                {
+                    if (CountObjects(page) != _copyObjects[pageIndex])
+                    {
+                        IntPtr replacement = ReplaceChangedCopy(document, pageIndex);
+                        PdfiumNative.FPDF_ClosePage(page);
+                        page = replacement;
+                    }
+                }
+                else
+                {
+                    // Before anything else is done with it: a page that carries another page's fields must not be
+                    // drawn, and must not be flattened either, which would make its present content the expected one.
+                    RecordObjectCount(pageIndex, page);
+                    ThrowIfContentChanged(pageIndex, page);
+                }
+
                 if (firstDraw)
                 {
                     // Marked before the work, so a page whose preparation fails is drawn as it is and not
@@ -495,18 +798,25 @@ internal sealed class PdfiumDocument : IPdfDocument
                     // The page loaded above serves the form-field check, so a page without fields is loaded
                     // and parsed only once, as before form fields were handled.
                     (int drawFrom, PagePreparation how, CopyRejection why) = TryPrepareForPrinting(document, pageIndex, page);
-                    PagePrepared?.Invoke(pageIndex, how, why);
+                    if (how == PagePreparation.Refused)
+                    {
+                        _noPrivateCopy[pageIndex] = why;
+                    }
+
+                    Prepared(pageIndex, how, why);
+                    ThrowIfNoPrivateCopy(pageIndex);
+
                     // If this reload fails (the flattened page or copy cannot be loaded again), the unflattened
                     // page loaded above is drawn: its form fields stay blank and the print still reports Ok.
                     // That is accepted: it is practically unreachable, because the same index was loaded
                     // moments ago under the same lock, and a blank-fields page is what printing did before form
-                    // fields were handled at all, so preparing a page never makes a print fail.
+                    // fields were handled at all. Its content was checked above, so it shows no other page's fields.
                     IntPtr prepared = drawFrom == DrawAsItIs ? IntPtr.Zero : PdfiumNative.FPDF_LoadPage(document, drawFrom);
                     if (prepared != IntPtr.Zero)
                     {
-                        _drawnFrom[pageIndex] = drawFrom;
                         PdfiumNative.FPDF_ClosePage(page);
                         page = prepared;
+                        DrawFromNowOn(pageIndex, drawFrom, prepared);
                     }
                 }
 
@@ -519,6 +829,22 @@ internal sealed class PdfiumDocument : IPdfDocument
 
             return 0;
         });
+    }
+
+    /// <summary>
+    /// Refuses a page that shares its content array with other pages and could not be given a copy of its own. Must be
+    /// called while holding <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    /// <param name="pageIndex">The page.</param>
+    /// <exception cref="PageContentChangedException">No private copy could be made for the page.</exception>
+    private void ThrowIfNoPrivateCopy(int pageIndex)
+    {
+        CopyRejection why = _noPrivateCopy[pageIndex];
+        if (why != CopyRejection.None)
+        {
+            string cause = why == CopyRejection.OverBudget ? "the copy budget is used up" : "the call that copies the page failed";
+            throw new PageContentChangedException(pageIndex, $"it shares its content array with another page, and it could not be given a copy of its own because {cause} ({why}).");
+        }
     }
 
     /// <summary>Loads a page or throws the engine's documented "could not draw" exception.</summary>
@@ -537,20 +863,224 @@ internal sealed class PdfiumDocument : IPdfDocument
     }
 
     /// <summary>
+    /// How many objects the content of a loaded page has. Must be called while holding
+    /// <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">PDFium could not say. A failure must never look like a number,
+    /// or two pages that could not be counted would pass as equal.</exception>
+    private int CountObjects(IntPtr page)
+    {
+        int count = ObjectCounter(page);
+        return count >= 0 ? count : throw new InvalidOperationException("PDFium could not count the objects of a page.");
+    }
+
+    /// <summary>
+    /// Remembers how many objects a page has, if that is not known yet and the page is still as it was read. It costs
+    /// next to nothing on a page that is loaded anyway. Must be called while holding <see cref="PdfiumLibrary.Sync"/>.
+    /// Never throws: a page that could not be counted is refused later, if it comes to that
+    /// (<see cref="ThrowIfContentChanged"/>).
+    /// </summary>
+    /// <param name="pageIndex">The page.</param>
+    /// <param name="page">The page itself, loaded (not its copy).</param>
+    private void RecordObjectCount(int pageIndex, IntPtr page)
+    {
+        if (_flattenedInPlace || _pageObjects[pageIndex] != NotCounted)
+        {
+            return;
+        }
+
+        try
+        {
+            _pageObjects[pageIndex] = CountObjects(page);
+        }
+        catch (Exception)
+        {
+            // For example a pdfium.dll without FPDFPage_CountObjects. As long as no page is flattened itself, no page
+            // can have changed, and the count is not needed.
+        }
+    }
+
+    /// <summary>
+    /// Refuses a page whose content is not what it was when the page was read, or when it was flattened itself. Must be
+    /// called while holding <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    /// <param name="pageIndex">The page.</param>
+    /// <param name="page">The page itself, loaded (not its copy).</param>
+    /// <exception cref="PageContentChangedException">The page has another number of objects, or it was never counted
+    /// (it was not planned, see <see cref="PlanToDraw"/>), so it could show another page's fields.</exception>
+    private void ThrowIfContentChanged(int pageIndex, IntPtr page)
+    {
+        int expected = _pageObjects[pageIndex];
+        if (expected == NotCounted)
+        {
+            if (!_flattenedInPlace || _lastFlattenedInPlace == pageIndex)
+            {
+                // Nothing has been done yet that could have changed the page, or nothing since it was flattened itself.
+                return;
+            }
+
+            throw new PageContentChangedException(pageIndex, "another page was flattened before the objects of this one were counted, so it is not known whether its content changed.");
+        }
+
+        int found = CountObjects(page);
+        if (found != expected)
+        {
+            throw new PageContentChangedException(pageIndex, $"its content has {found} objects instead of {expected} since the fields of another page were flattened, so the two share one content array.");
+        }
+    }
+
+    /// <summary>
+    /// The most objects a page or copy may have after it was flattened: one more than before, because one flatten adds
+    /// one object. More means that its content array already held a drawing with the same name, left by the flattening
+    /// of another page that shares the array, so its own fields are drawn more than once. Fewer is possible and is let
+    /// pass: damaged content can swallow the drawing, which has nothing to do with another page. (On a page flattened
+    /// itself that inherits its /Resources, lost objects can hide gained ones; see the class remarks.)
+    /// </summary>
+    private static int MostObjectsAfterFlattening(int before) => before + 1;
+
+    /// <summary>
+    /// Counts the objects of a page that was just flattened itself, and refuses the page when it draws its fields more
+    /// than once. A refused page keeps its recorded number of objects, so it is refused again whenever it is asked for.
+    /// Must be called while holding <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    /// <param name="pageIndex">The page.</param>
+    /// <param name="flattened">The page itself, loaded after it was flattened.</param>
+    /// <returns>The number of objects the page has from now on, or <see cref="NotCounted"/> when there was no number
+    /// from before.</returns>
+    /// <exception cref="PageContentChangedException">The page gained more than one object, or it could be counted
+    /// before and cannot be counted now, so it is not known whether it did.</exception>
+    private int CountAfterFlatteningInPlace(int pageIndex, IntPtr flattened)
+    {
+        int before = _pageObjects[pageIndex];
+        if (before == NotCounted)
+        {
+            // Nothing to compare with, so nothing is counted: a count that failed before would fail again. Only the
+            // first page flattened itself gets here, and no other page can have changed its array (see
+            // ThrowIfContentChanged).
+            return NotCounted;
+        }
+
+        int after;
+        try
+        {
+            after = CountObjects(flattened);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Not passed on as it is: the painter would take it for a device context that refused the page and draw
+            // the unchecked page as a bitmap.
+            throw new PageContentChangedException(pageIndex, $"its objects could not be counted after its own fields were flattened, so it is not known whether they are drawn more than once. {ex.Message}");
+        }
+
+        return after <= MostObjectsAfterFlattening(before)
+            ? after
+            : throw new PageContentChangedException(pageIndex, $"flattening its own fields took its content from {before} to {after} objects instead of adding one, so they are drawn more than once; another page that shares its content array was flattened before.");
+    }
+
+    /// <summary>
+    /// Counts the objects of every page the document may still draw from the page itself, before a page is flattened
+    /// itself for the first time: the planned pages, or all of them when nothing was planned. Pages that were counted
+    /// while they were loaded for another reason are not loaded again. Must be called while holding
+    /// <see cref="PdfiumLibrary.Sync"/> and a reference on the handle. Never throws.
+    /// </summary>
+    private void CountPagesBeforeFlatteningInPlace(IntPtr document)
+    {
+        if (_flattenedInPlace)
+        {
+            return;
+        }
+
+        foreach (int index in _plannedPages ?? Enumerable.Range(0, PageCount))
+        {
+            if (_pageObjects[index] != NotCounted)
+            {
+                continue;
+            }
+
+            // A page PDFium cannot load is not counted; drawing it reports the damage as before.
+            IntPtr page = PdfiumNative.FPDF_LoadPage(document, index);
+            if (page != IntPtr.Zero)
+            {
+                RecordObjectCount(index, page);
+                PdfiumNative.FPDF_ClosePage(page);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes a prepared page (the flattened copy, or the page itself after it was flattened) the one that is drawn
+    /// from now on, and remembers how many objects it has, so that a later change is noticed. Must be called while
+    /// holding <see cref="PdfiumLibrary.Sync"/>.
+    /// </summary>
+    /// <param name="pageIndex">The page the caller asks for.</param>
+    /// <param name="drawFrom">The page of PDFium's document that is drawn for it.</param>
+    /// <param name="prepared">That page, loaded after it was flattened.</param>
+    /// <exception cref="InvalidOperationException">The objects of the copy could not be counted.</exception>
+    /// <exception cref="PageContentChangedException">The page was flattened itself and draws its fields more than
+    /// once, or that could not be checked.</exception>
+    private void DrawFromNowOn(int pageIndex, int drawFrom, IntPtr prepared)
+    {
+        _drawnFrom[pageIndex] = drawFrom;
+        if (drawFrom == pageIndex)
+        {
+            _pageObjects[pageIndex] = CountAfterFlatteningInPlace(pageIndex, prepared);
+        }
+        else
+        {
+            _copyObjects[pageIndex] = CountObjects(prepared);
+        }
+    }
+
+    /// <summary>
+    /// Replaces a page's flattened copy, whose content was changed when another copy was flattened, by a private copy
+    /// made from the page itself. Must be called while holding <see cref="PdfiumLibrary.Sync"/> and a reference on
+    /// the handle.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageIndex">The page.</param>
+    /// <returns>The private copy, flattened and loaded; the caller closes it.</returns>
+    /// <exception cref="PageContentChangedException">No private copy could be made. The changed copy could show
+    /// another page's fields, so it is not drawn.</exception>
+    private IntPtr ReplaceChangedCopy(IntPtr document, int pageIndex)
+    {
+        IntPtr page = LoadPage(document, pageIndex, pageIndex);
+        try
+        {
+            ThrowIfContentChanged(pageIndex, page);
+            CopyRejection why = TryMakePrivateCopy(document, pageIndex, page, out int copyIndex);
+            IntPtr copy = why == CopyRejection.None ? PdfiumNative.FPDF_LoadPage(document, copyIndex) : IntPtr.Zero;
+            if (copy == IntPtr.Zero)
+            {
+                throw new PageContentChangedException(pageIndex, $"its printable copy was changed when the copy of another page was flattened, and it could not be copied again ({why}).");
+            }
+
+            DrawFromNowOn(pageIndex, copyIndex, copy);
+            Prepared(pageIndex, PagePreparation.PrivateCopy, CopyRejection.ObjectCountDiffers);
+            return copy;
+        }
+        finally
+        {
+            PdfiumNative.FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
     /// If the page has form fields, makes every annotation marked for printing part of the content that is drawn
     /// for the page: in a copy of the page at the end of the document when the copy can be used, otherwise in the
-    /// page itself (see the class remarks for the steps and why each is needed). Must be called while holding
+    /// page itself (see the class remarks for the steps and why each is needed), unless the page must be refused. Must be called while holding
     /// <see cref="PdfiumLibrary.Sync"/> and a reference on the handle. Never throws.
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="pageIndex">The page to prepare.</param>
     /// <param name="page">The page, loaded. It is not closed here, and is drawn as it is when this fails.</param>
     /// <returns>
-    /// How the page was prepared, why it was not printed from its copy (if it was not), and the page of PDFium's
-    /// document to draw for it from now on: the printable copy, or the page itself when its fields were flattened
+    /// How the page was prepared, why it was not printed from the copy made together with the others (if it was not),
+    /// and the page of PDFium's
+    /// document to draw for it from now on: the printable copy, shared or private, or the page itself when its fields were flattened
     /// into it (load it again: the loaded page still holds the old content). For
     /// <see cref="PagePreparation.NoFormFields"/> and <see cref="PagePreparation.DrawnAsItIs"/> the index is
-    /// <see cref="DrawAsItIs"/>: the loaded page is drawn as it is.
+    /// <see cref="DrawAsItIs"/>: the loaded page is drawn as it is. For <see cref="PagePreparation.Refused"/> nothing
+    /// may be drawn, and the reason is why no private copy could be made.
     /// </returns>
     private (int DrawFrom, PagePreparation How, CopyRejection Why) TryPrepareForPrinting(IntPtr document, int pageIndex, IntPtr page)
     {
@@ -580,7 +1110,7 @@ internal sealed class PdfiumDocument : IPdfDocument
         }
         catch (Exception)
         {
-            // Preparing a page is an improvement, never a requirement: if even the check for fields fails (for
+            // A page whose fields cannot be prepared is still printed, without them: if even the check for fields fails (for
             // example a pdfium.dll without one of these functions), the page is drawn as it is.
             return (DrawAsItIs, PagePreparation.DrawnAsItIs, CopyRejection.FormHandlingFailed);
         }
@@ -601,14 +1131,36 @@ internal sealed class PdfiumDocument : IPdfDocument
             return (copyIndex, PagePreparation.Copy, CopyRejection.None);
         }
 
+        // The copies made in one call share a content array when their pages do, and flattening one of them changed
+        // this one. A copy made in a call of its own shares nothing. Only for this reason: a copy that was rejected
+        // for any other would be rejected again.
+        if (why == CopyRejection.ObjectCountDiffers)
+        {
+            CopyRejection whyNotPrivate = TryMakePrivateCopy(document, pageIndex, page, out int privateCopy);
+            if (whyNotPrivate == CopyRejection.None)
+            {
+                return (privateCopy, PagePreparation.PrivateCopy, why);
+            }
+
+            // No private copy could be made. The page is known to share its array, so flattening it itself would
+            // change the other pages for certain, and could lose what it draws through inherited resources, which
+            // nothing would notice. A private copy that was made and then rejected takes the fallback below.
+            if (whyNotPrivate is CopyRejection.OverBudget or CopyRejection.CopyFailed)
+            {
+                return (DrawAsItIs, PagePreparation.Refused, whyNotPrivate);
+            }
+        }
+
         // There is no copy (over the budget, a page that was not planned, a copy that failed or a pdfium.dll
         // without the copy function), or it cannot be used (the known cause is optional content, see the class
         // remarks; others are a copy that lost annotations, a copy of another size or a failed flatten).
         // Flatten the fields into the page itself instead, as before the copy was introduced: the fields print,
         // the layers stay right, and only a page that also inherits its /Resources loses what it draws through
         // them. Drawing the page as it is, with its fields blank, is left for a page whose fields cannot be
-        // flattened at all.
-        return TryFlattenInPlace(page) ? (pageIndex, PagePreparation.InPlace, why) : (DrawAsItIs, PagePreparation.DrawnAsItIs, why);
+        // flattened at all. Flattening the page itself can change other pages, so they are counted first: whichever of
+        // them no longer has its number of objects is refused when it is drawn.
+        CountPagesBeforeFlatteningInPlace(document);
+        return TryFlattenInPlace(pageIndex, page) ? (pageIndex, PagePreparation.InPlace, why) : (DrawAsItIs, PagePreparation.DrawnAsItIs, why);
     }
 
     /// <summary>
@@ -632,7 +1184,7 @@ internal sealed class PdfiumDocument : IPdfDocument
         try
         {
             // Checked before anything is read: over the budget, no page is copied, and nothing needs finding.
-            if (_sourceLength > CopyBudgetBytes)
+            if (!AnotherImportFitsTheBudget())
             {
                 _copyOutcome = CopyOutcome.OverBudget;
                 return;
@@ -650,6 +1202,8 @@ internal sealed class PdfiumDocument : IPdfDocument
 
                 try
                 {
+                    // The page is loaded anyway, and one of these pages may have to be flattened itself later.
+                    RecordObjectCount(index, candidate);
                     if (HasFormFields(candidate))
                     {
                         BuildAppearances(index, candidate, environment);
@@ -673,6 +1227,7 @@ internal sealed class PdfiumDocument : IPdfDocument
             // inside PDFium: an object several of these pages refer to is copied once and shared by their copies.
             int firstCopy = PdfiumNative.FPDF_GetPageCount(document);
             int[] pages = [.. formPages];
+            _importCalls++;
             if (!_copyPage(document, pages, firstCopy)
                 || PdfiumNative.FPDF_GetPageCount(document) != firstCopy + pages.Length)
             {
@@ -691,6 +1246,48 @@ internal sealed class PdfiumDocument : IPdfDocument
             // For example a pdfium.dll without FPDF_ImportPagesByIndex (an experimental PDFium function): every
             // page with fields then has them flattened into the page itself.
         }
+    }
+
+    /// <summary>
+    /// Whether one more import call keeps the copies within the budget: (calls made + 1) x (size of the PDF) may not
+    /// be more than <see cref="CopyBudgetBytes"/>. Written as a division, which cannot overflow.
+    /// </summary>
+    private bool AnotherImportFitsTheBudget() => _sourceLength <= 0 || _importCalls < CopyBudgetBytes / _sourceLength;
+
+    /// <summary>
+    /// Copies one page to the end of the document in an import call of its own, so that the copy shares nothing with
+    /// any other page or copy, and checks and flattens it like every copy. Must be called while holding
+    /// <see cref="PdfiumLibrary.Sync"/> and a reference on the handle. Never throws.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageIndex">The page.</param>
+    /// <param name="page">The page itself, loaded and unchanged.</param>
+    /// <param name="copyIndex">Where the flattened copy is, when there is one.</param>
+    /// <returns><see cref="CopyRejection.None"/> when the copy can be drawn in place of the page; otherwise why not.</returns>
+    private CopyRejection TryMakePrivateCopy(IntPtr document, int pageIndex, IntPtr page, out int copyIndex)
+    {
+        copyIndex = NoCopy;
+        if (!AnotherImportFitsTheBudget())
+        {
+            return CopyRejection.OverBudget;
+        }
+
+        try
+        {
+            copyIndex = PdfiumNative.FPDF_GetPageCount(document);
+            _importCalls++;
+            if (!_copyPage(document, [pageIndex], copyIndex)
+                || PdfiumNative.FPDF_GetPageCount(document) != copyIndex + 1)
+            {
+                return CopyRejection.CopyFailed;
+            }
+        }
+        catch (Exception)
+        {
+            return CopyRejection.CopyFailed;
+        }
+
+        return TryFlattenCopy(document, pageIndex, page, copyIndex);
     }
 
     /// <summary>
@@ -720,7 +1317,7 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="pageIndex">The page.</param>
-    /// <param name="page">The page, loaded (it serves the comparison and the annotation count).</param>
+    /// <param name="page">The page, loaded (it serves the comparison and the counts of annotations and objects).</param>
     /// <param name="copyIndex">Where the page's unflattened copy is.</param>
     /// <returns><see cref="CopyRejection.None"/> when the copy was flattened and can be drawn in place of the page;
     /// otherwise why it cannot.</returns>
@@ -739,6 +1336,7 @@ internal sealed class PdfiumDocument : IPdfDocument
                 return CopyRejection.CopyNotLoaded;
             }
 
+            int pageObjects;
             int flattened;
             try
             {
@@ -749,6 +1347,15 @@ internal sealed class PdfiumDocument : IPdfDocument
                 if (PdfiumNative.FPDFPage_GetAnnotCount(copy) != PdfiumNative.FPDFPage_GetAnnotCount(page))
                 {
                     return CopyRejection.AnnotationsLost;
+                }
+
+                // The copies made in one call share a content array when their pages do, and then flattening one of
+                // them adds that page's fields to all of them. The pixel comparison below does not see a field that
+                // leaves no ink, so the objects are counted as well.
+                pageObjects = CountObjects(page);
+                if (CountObjects(copy) != pageObjects)
+                {
+                    return CopyRejection.ObjectCountDiffers;
                 }
 
                 if (!CopyDrawsLikeThePage(document, page, pageIndex, copy))
@@ -767,9 +1374,28 @@ internal sealed class PdfiumDocument : IPdfDocument
 
             // The copy replaces the page only if it is still exactly the page's size: whatever is printed must
             // land where the page would have.
-            return flattened == PdfiumNative.FlattenSuccess && HaveSameSize(document, pageIndex, copyIndex)
-                ? CopyRejection.None
-                : CopyRejection.FlattenFailed;
+            if (flattened != PdfiumNative.FlattenSuccess || !HaveSameSize(document, pageIndex, copyIndex))
+            {
+                return CopyRejection.FlattenFailed;
+            }
+
+            // A copy that inherits its resources can pass the count above although its array holds the drawing of
+            // another copy: the name means nothing in its own resources until flattening gives it a meaning, and then
+            // the copy draws its own fields twice. So the result is counted as well.
+            IntPtr result = PdfiumNative.FPDF_LoadPage(document, copyIndex);
+            if (result == IntPtr.Zero)
+            {
+                return CopyRejection.CopyNotLoaded;
+            }
+
+            try
+            {
+                return CountObjects(result) > MostObjectsAfterFlattening(pageObjects) ? CopyRejection.ObjectCountDiffers : CopyRejection.None;
+            }
+            finally
+            {
+                PdfiumNative.FPDF_ClosePage(result);
+            }
         }
         catch (Exception)
         {
@@ -781,12 +1407,17 @@ internal sealed class PdfiumDocument : IPdfDocument
 
     /// <summary>
     /// Flattens the page's annotations for printing into the page itself (the fallback when its copy cannot be
-    /// used). Must be called while holding <see cref="PdfiumLibrary.Sync"/>. Never throws.
+    /// used). It can change other pages, so <see cref="CountPagesBeforeFlatteningInPlace"/> comes first. Must be called
+    /// while holding <see cref="PdfiumLibrary.Sync"/>. Never throws.
     /// </summary>
+    /// <param name="pageIndex">The page.</param>
     /// <param name="page">The loaded page. Load it again afterwards to draw the flattened content.</param>
     /// <returns><see langword="true"/> when PDFium flattened the page.</returns>
-    private bool TryFlattenInPlace(IntPtr page)
+    private bool TryFlattenInPlace(int pageIndex, IntPtr page)
     {
+        // Set whatever comes of it: a flatten that fails may have changed something as well.
+        _flattenedInPlace = true;
+        _lastFlattenedInPlace = pageIndex;
         try
         {
             return PinVisibleBoxAndFlatten(page) == PdfiumNative.FlattenSuccess;
@@ -832,8 +1463,8 @@ internal sealed class PdfiumDocument : IPdfDocument
     /// anything whose meaning depends on which object it is, rather than on what it contains, changes: optional
     /// content is the known case. Comparing the two drawings catches such a difference that shows when the page is
     /// compared, without having to know its cause, and costs two small renders, once, for pages with form fields
-    /// only. It does not catch everything: see the known limitation about pages that share one content array in
-    /// the remarks of the class.
+    /// only. It does not see a difference that leaves no ink, which is why the objects of the copy are counted first
+    /// (<see cref="TryFlattenCopy"/>).
     /// </remarks>
     /// <param name="document">The document.</param>
     /// <param name="page">The page, loaded.</param>
@@ -1040,6 +1671,20 @@ internal sealed class PdfiumDocument : IPdfDocument
         {
             throw new ArgumentOutOfRangeException(nameof(quarterTurns), quarterTurns, "Quarter turns must be 0, 1, 2 or 3.");
         }
+    }
+
+    /// <summary>What there is to report about one request to draw a page; the default means nothing.</summary>
+    private struct PageFindings
+    {
+        /// <summary>How the page was prepared by this request; <see cref="PagePreparation.NoFormFields"/> when it had
+        /// nothing to prepare or had been prepared before.</summary>
+        public PagePreparation Preparation;
+
+        /// <summary>Why the page is not drawn from the copy made together with the others.</summary>
+        public CopyRejection Rejection;
+
+        /// <summary>The Windows function with which the device context refused to be prepared, if it did.</summary>
+        public WindowsCallFailure? FailedCall;
     }
 
     /// <summary>What became of the one copy of a document's pages with form fields.</summary>

@@ -1,0 +1,54 @@
+# Dependabot version updates: once a week, a pull request for each dependency that has a newer version.
+#
+# These are proposals, not updates. Every pull request runs ci.yml, and nothing is merged by itself. Dependabot waits
+# three days after a release before it proposes it (GitHub's default), so a release that is withdrawn at once is not
+# picked up.
+#
+# The options are described at
+# https://docs.github.com/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+
+updates:
+  # The NuGet packages of the library, the tests and the sample, each in its own pull request, so that one bad update
+  # does not hold up the others.
+  #
+  # bblanchon.PDFium.Win32 is deliberately not ignored: its pull request is the signal that there is a new PDFium
+  # build. It changes PdfiumPackageVersion in the library's project file and nothing else, so its CI run fails at the
+  # package check, because THIRD-PARTY-NOTICES.md still describes the old build. That is on purpose. Do not merge it as it
+  # is; follow "Updating PDFium" in CONTRIBUTING.md, which also covers the notices and the native headers.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Never update PDFsharp: 6.2.4 is the last version the tests may use. It is MIT licensed; 6.5.0 and later are
+      # AGPL-3.0-only. The project file pins it to exactly [6.2.4] for the same reason. The tests reference no other
+      # PDFsharp package, and 6.2.4 brings none in; the pattern also covers PDFsharp-MigraDoc and the like, should one
+      # ever be added.
+      - dependency-name: PDFsharp*
+
+      # These two follow the target framework: 8.0.x for net8.0-windows and 10.0.x for net10.0-windows (see the
+      # project files). Patch updates within each line are wanted; a new major version belongs to a new target
+      # framework, not to this one.
+      #
+      # Dependabot keeps one version per package and project, so expect it to propose the update for only one of the
+      # two lines (from its source, the 8.0.x one). When such a pull request comes, look up the latest version of the
+      # other line and raise it in the same change.
+      - dependency-name: System.Drawing.Common
+        update-types:
+          - version-update:semver-major
+      - dependency-name: System.Security.Cryptography.Pkcs
+        update-types:
+          - version-update:semver-major
+
+  # The actions in .github/workflows, which are pinned to full commit SHAs. Dependabot raises the SHA and the release in
+  # the comment behind it together. All of them come in one pull request, because the same actions are used in several
+  # workflows and should stay at one version. ci.yml does not run publish.yml: read its part of the change with care.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - '*'

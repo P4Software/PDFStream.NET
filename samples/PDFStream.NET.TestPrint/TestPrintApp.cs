@@ -1,4 +1,5 @@
 using System.Drawing.Printing;
+using System.Globalization;
 
 namespace PDFStream.NET.TestPrint;
 
@@ -15,9 +16,14 @@ public delegate PrintResult PrintAction(string pdfPath, PrintOptions options);
 /// The whole logic of the double-click test-print program: read <c>settings.json</c>, check the printer
 /// and the PDF, then either report what would happen (a dry run, the default) or really print. All
 /// output goes through <see cref="IConsoleIo"/>, and every message says what happened and what to do next.
+/// The program speaks English and Spanish: the display language of Windows decides, unless the
+/// <see cref="TestPrintSettings.Language"/> setting names a language.
 /// </summary>
 public sealed class TestPrintApp
 {
+    /// <summary>The lowest memory limit the library accepts, in megabytes.</summary>
+    private const int LowestMemoryLimitMB = 128;
+
     private readonly IConsoleIo _io;
     private readonly string _folder;
     private readonly Func<IReadOnlyList<string>> _installedPrinters;
@@ -64,14 +70,17 @@ public sealed class TestPrintApp
 
     /// <summary>
     /// Runs the program and always waits for a key press at the end, even after an unexpected error,
-    /// so the window never closes before the result can be read.
+    /// so the window never closes before the result can be read. The caller's UI language is the same afterwards.
     /// </summary>
     /// <returns>0 when nothing is wrong (including a dry run), 1 when the person has something to fix.</returns>
     public int RunAndWait()
     {
+        // The settings can change the language on the way. It stays in force for the error text and the "press any
+        // key" line below, and is put back only after them.
+        CultureInfo language = CultureInfo.CurrentUICulture;
         try
         {
-            return Run();
+            return RunInChosenLanguage();
         }
         catch (Exception ex)
         {
@@ -79,25 +88,56 @@ public sealed class TestPrintApp
             // listing printers can still fail in ways nobody planned for; the person gets words, not a stack trace.
             string detail = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
             _io.WriteLine();
-            _io.WriteLine("Something unexpected went wrong, and nothing was printed.");
-            _io.WriteLine($"What Windows reported: {detail}");
-            _io.WriteLine("Please try again. If it keeps happening, send this text to whoever looks after this program.");
+            _io.WriteLine(Texts.Get("UnexpectedError"));
+            _io.WriteLine(Texts.Format("WindowsReported", detail));
+            _io.WriteLine(Texts.Get("TryAgainOrSendText"));
             return 1;
         }
         finally
         {
-            _io.WaitForKey();
+            try
+            {
+                _io.WaitForKey();
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = language;
+            }
         }
     }
 
-    /// <summary>Runs the program once, without waiting for a key. Use <see cref="RunAndWait"/> from the entry point.</summary>
+    /// <summary>
+    /// Runs the program once, without waiting for a key. Use <see cref="RunAndWait"/> from the entry point. The
+    /// caller's UI language is the same afterwards.
+    /// </summary>
     /// <returns>0 when nothing is wrong (including a dry run), 1 when the person has something to fix.</returns>
     public int Run()
     {
-        _io.WriteLine("PDFStream.NET test print");
+        CultureInfo language = CultureInfo.CurrentUICulture;
+        try
+        {
+            return RunInChosenLanguage();
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = language;
+        }
+    }
+
+    /// <summary>
+    /// The program itself. When the settings name a language, it leaves <see cref="CultureInfo.CurrentUICulture"/>
+    /// set to it; the two callers above put the old one back.
+    /// </summary>
+    private int RunInChosenLanguage()
+    {
+        // Read before the first line is shown, so that everything, the title included, is in the chosen language.
+        // Until then, and when the file is missing or cannot be read, it is the display language of Windows.
+        SettingsLoadResult loaded = SettingsFile.Load(_folder);
+        bool languageKnown = loaded.Settings is null || TryUseLanguage(loaded.Settings.Language);
+
+        _io.WriteLine(Texts.Get("Title"));
         _io.WriteLine("--------------------");
 
-        SettingsLoadResult loaded = SettingsFile.Load(_folder);
         if (loaded.Outcome == SettingsOutcome.Invalid)
         {
             _io.WriteLine(loaded.Message);
@@ -112,19 +152,26 @@ public sealed class TestPrintApp
             _io.WriteLine();
             ShowPrinters(printers);
             _io.WriteLine();
-            _io.WriteLine("What to do next:");
-            _io.WriteLine("  1. Open that file in Notepad (right-click it, then Open with).");
-            _io.WriteLine("  2. Copy your printer's name into PrinterName and set PdfFile to the PDF you want to print.");
-            _io.WriteLine("  3. Save the file and double-click this program again.");
-            _io.WriteLine("Nothing was printed. The file explains every setting.");
+            _io.WriteLine(Texts.Get("NextStepsTitle"));
+            _io.WriteLine(Texts.Get("NextStepOpen"));
+            _io.WriteLine(Texts.Get("NextStepFillIn"));
+            _io.WriteLine(Texts.Get("NextStepRunAgain"));
+            _io.WriteLine(Texts.Get("NothingPrintedFileExplains"));
             return 0;
         }
 
         TestPrintSettings settings = loaded.Settings!;
-        _io.WriteLine($"Checking your settings in {loaded.Path}");
+        _io.WriteLine(Texts.Format("CheckingSettings", loaded.Path));
 
         // Every check is reported, not just the first failure, so the person can fix all of it in one edit.
         bool problems = false;
+
+        if (!languageKnown)
+        {
+            // Shown in the display language of Windows, the best guess there is.
+            problems = true;
+            _io.WriteLine(Texts.Format("ProblemLanguageUnknown", settings.Language));
+        }
 
         // The printer name decides what the library is given; an installed printer is matched
         // ignoring capitalisation and the name is then passed exactly as Windows spells it.
@@ -132,9 +179,9 @@ public sealed class TestPrintApp
         if (settings.PrinterName.Length == 0)
         {
             problems = true;
-            _io.WriteLine("  Problem: PrinterName is empty in settings.json, so I do not know which printer to use.");
+            _io.WriteLine(Texts.Get("ProblemPrinterNameEmpty"));
             ShowPrinters(printers);
-            _io.WriteLine("  Copy one of the names above exactly into PrinterName in settings.json.");
+            _io.WriteLine(Texts.Get("CopyPrinterName"));
         }
         else
         {
@@ -142,13 +189,13 @@ public sealed class TestPrintApp
             if (printer is null)
             {
                 problems = true;
-                _io.WriteLine($"  Problem: the printer \"{settings.PrinterName}\" is not installed on this computer.");
+                _io.WriteLine(Texts.Format("ProblemPrinterNotInstalled", settings.PrinterName));
                 ShowPrinters(printers);
-                _io.WriteLine("  Copy one of the names above exactly into PrinterName in settings.json.");
+                _io.WriteLine(Texts.Get("CopyPrinterName"));
             }
             else
             {
-                _io.WriteLine($"  OK: the printer \"{printer}\" is installed.");
+                _io.WriteLine(Texts.Format("OkPrinterInstalled", printer));
             }
         }
 
@@ -156,60 +203,75 @@ public sealed class TestPrintApp
         if (settings.PdfFile.Length == 0)
         {
             problems = true;
-            _io.WriteLine("  Problem: PdfFile is empty in settings.json, so I do not know which PDF to print. Set PdfFile to the PDF you want to print.");
+            _io.WriteLine(Texts.Get("ProblemPdfFileEmpty"));
         }
         else
         {
             pdfPath = ResolveNextToProgram(_folder, settings.PdfFile);
             if (File.Exists(pdfPath))
             {
-                _io.WriteLine($"  OK: the PDF file was found: {pdfPath}");
+                _io.WriteLine(Texts.Format("OkPdfFound", pdfPath));
             }
             else
             {
                 problems = true;
-                _io.WriteLine($"  Problem: the PDF file was not found: {pdfPath}");
-                _io.WriteLine("  Put the PDF there, or change PdfFile in settings.json to where it really is.");
+                _io.WriteLine(Texts.Format("ProblemPdfNotFound", pdfPath));
+                _io.WriteLine(Texts.Get("PutPdfThere"));
             }
         }
 
         if (settings.Copies < 1)
         {
             problems = true;
-            _io.WriteLine($"  Problem: Copies must be 1 or more, but settings.json says {settings.Copies}. Change Copies to a whole number such as 1.");
+            _io.WriteLine(Texts.Format("ProblemCopies", settings.Copies));
+        }
+
+        // The two limits belong to the separate process, so they are only looked at when there is one.
+        if (settings.SeparateProcess && settings.MemoryLimitMB is not (0 or >= LowestMemoryLimitMB))
+        {
+            problems = true;
+            _io.WriteLine(Texts.Format("ProblemMemoryLimit", settings.MemoryLimitMB, LowestMemoryLimitMB));
+        }
+
+        if (settings.SeparateProcess && settings.TimeLimitSeconds < 0)
+        {
+            problems = true;
+            _io.WriteLine(Texts.Format("ProblemTimeLimit", settings.TimeLimitSeconds));
         }
 
         if (problems || printer is null)
         {
             _io.WriteLine();
-            _io.WriteLine($"Nothing was printed. Fix the problems above in {loaded.Path}, save it and double-click this program again.");
+            _io.WriteLine(Texts.Format("NothingPrintedFixProblems", loaded.Path));
             return 1;
         }
 
         string? outputFile = settings.OutputFile.Length == 0 ? null : ResolveNextToProgram(_folder, settings.OutputFile);
-        string pages = settings.Pages.Length == 0 ? "all pages" : settings.Pages;
+        string pages = settings.Pages.Length == 0 ? Texts.Get("AllPages") : settings.Pages;
 
         if (!settings.ReallyPrint)
         {
             _io.WriteLine();
-            _io.WriteLine("This is a DRY RUN: ReallyPrint is false in settings.json, so nothing was sent to the printer.");
-            _io.WriteLine("This is exactly what would be sent:");
-            _io.WriteLine($"  Printer:     {printer}");
-            _io.WriteLine($"  PDF file:    {pdfPath}");
-            _io.WriteLine($"  Copies:      {settings.Copies}");
-            _io.WriteLine($"  Pages:       {pages}");
-            _io.WriteLine($"  Output file: {outputFile ?? "(none, it goes to the printer)"}");
+            _io.WriteLine(Texts.Get("DryRun"));
+            _io.WriteLine(Texts.Get("DryRunWouldSend"));
+            _io.WriteLine(Texts.Format("PlanPrinter", printer));
+            _io.WriteLine(Texts.Format("PlanPdfFile", pdfPath));
+            _io.WriteLine(Texts.Format("PlanCopies", settings.Copies));
+            _io.WriteLine(Texts.Format("PlanPages", pages));
+            _io.WriteLine(Texts.Format("PlanOutputFile", outputFile ?? Texts.Get("NoOutputFile")));
+            _io.WriteLine(Texts.Format("PlanProcess", DescribeProcess(settings)));
             _io.WriteLine();
-            _io.WriteLine("Nothing was printed. To really print, open settings.json, change \"ReallyPrint\": false to \"ReallyPrint\": true,");
-            _io.WriteLine("save the file and double-click this program again.");
+            _io.WriteLine(Texts.Get("ToReallyPrint"));
+            _io.WriteLine(Texts.Get("ToReallyPrintSave"));
             return 0;
         }
 
         _io.WriteLine();
-        _io.WriteLine($"Sending {Path.GetFileName(pdfPath)} to \"{printer}\" (ReallyPrint is true)...");
+        _io.WriteLine(Texts.Format("Sending", Path.GetFileName(pdfPath), printer));
 
         // Public API only, exactly as a customer would call it. The library never throws for bad
-        // input or printer trouble: whatever goes wrong comes back as a status and a plain message.
+        // input or printer trouble: whatever goes wrong comes back as a status and a plain message, in
+        // the language set above.
         PrintResult result = _print(pdfPath, new PrintOptions
         {
             PrinterName = printer,
@@ -217,25 +279,75 @@ public sealed class TestPrintApp
             Copies = settings.Copies,
             Pages = settings.Pages.Length == 0 ? null : settings.Pages,
             OutputFile = outputFile,
+
+            // Without ExecutablePath the library starts this program again, which PdfPrintWorker.TryRun in Main is for.
+            Worker = settings.SeparateProcess
+                ? new PrintWorkerOptions
+                {
+                    MemoryLimitBytes = settings.MemoryLimitMB * 1024L * 1024L,
+                    Timeout = TimeSpan.FromSeconds(settings.TimeLimitSeconds),
+                }
+                : null,
         });
 
         _io.WriteLine();
         if (result.Succeeded)
         {
-            _io.WriteLine($"Printed: {result.PagesPrinted} page(s) were sent to \"{printer}\".");
+            _io.WriteLine(Texts.Format("Printed", result.PagesPrinted, printer));
             if (outputFile is not null)
             {
-                _io.WriteLine($"The printer was asked to write the result to: {outputFile}");
+                _io.WriteLine(Texts.Format("PrinterWritesFile", outputFile));
             }
 
             _io.WriteLine(result.Message);
             return 0;
         }
 
-        _io.WriteLine($"The document was NOT printed: {result.PagesPrinted} page(s) were sent.");
+        _io.WriteLine(Texts.Format("NotPrinted", result.PagesPrinted));
         _io.WriteLine(result.Message);
+        if (result.Details is not null)
+        {
+            // The technical cause, for whoever looks after this program. The library does not translate it.
+            _io.WriteLine(Texts.Format("Details", result.Details));
+        }
+
         return 1;
     }
+
+    /// <summary>
+    /// Makes the program, and the library's messages it shows, use the language from the settings. Both take their
+    /// texts in the language of <see cref="CultureInfo.CurrentUICulture"/>.
+    /// </summary>
+    /// <param name="name">A culture name such as <c>es</c>, <c>es-PA</c> or <c>en</c>; empty changes nothing.</param>
+    /// <returns><see langword="false"/> when .NET knows no culture with that name; nothing is changed then.</returns>
+    private static bool TryUseLanguage(string name)
+    {
+        if (name.Length == 0)
+        {
+            return true;
+        }
+
+        try
+        {
+            // predefinedOnly: without it .NET accepts any well-formed name, also one that no language has.
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(name, predefinedOnly: true);
+            return true;
+        }
+        catch (CultureNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Says in which process the document is printed, with the limits of a separate one.</summary>
+    /// <param name="settings">The settings.</param>
+    private static string DescribeProcess(TestPrintSettings settings) =>
+        settings.SeparateProcess
+            ? Texts.Format(
+                "SeparateProcess",
+                settings.MemoryLimitMB == 0 ? Texts.Get("NoLimit") : Texts.Format("Megabytes", settings.MemoryLimitMB),
+                settings.TimeLimitSeconds == 0 ? Texts.Get("NoLimit") : Texts.Format("Seconds", settings.TimeLimitSeconds))
+            : Texts.Get("SameProcess");
 
     /// <summary>Shows the installed printers, or explains that there are none.</summary>
     /// <param name="printers">The installed printer names.</param>
@@ -243,11 +355,11 @@ public sealed class TestPrintApp
     {
         if (printers.Count == 0)
         {
-            _io.WriteLine("  Windows reports no installed printers. Install a printer in Windows settings (or check that the Print Spooler service is running), then try again.");
+            _io.WriteLine(Texts.Get("NoPrinters"));
             return;
         }
 
-        _io.WriteLine("  These printers are installed on this computer:");
+        _io.WriteLine(Texts.Get("InstalledPrinters"));
         foreach (string name in printers)
         {
             _io.WriteLine($"    {name}");

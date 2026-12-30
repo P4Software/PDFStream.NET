@@ -11,9 +11,19 @@
     It fails (exit code 1, with one "::error" line per problem, which GitHub Actions shows as annotations) when the
     package:
       - is not exactly one PDFStream.NET.<expected version>.nupkg in the folder;
-      - lacks the licence, the third-party notices, the package readme, the icon or either library assembly;
+      - lacks the licence, either third-party notices file, the package readme, the icon, either library assembly
+        or either satellite assembly with the Spanish messages (es/PDFStream.NET.resources.dll, one per target
+        framework): without it everything still works, but Spanish users silently get English messages;
       - has the wrong id, title, version, licence, readme, icon, authors or repository in its nuspec, no
-        release notes, or no PDFium dependency at the tested version;
+        release notes, or no PDFium dependency for one of its target frameworks;
+      - depends on another PDFium version than the one its own third-party notices describe. Both versions are read
+        from the package: the dependency from the nuspec, the described version from the "Package" row of the table
+        under "PDF engine: PDFium" in THIRD-PARTY-NOTICES.md, where it is the one text in bold. The notices state
+        what was checked for one PDFium build and carry the licence texts of that build, so raising the dependency
+        without redoing them (tools/check-pdfium-release.ps1) must not pass;
+      - carries a THIRD-PARTY-NOTICES-rust-library.html (the licence page of the Rust Standard Library, which is kept out
+        of THIRD-PARTY-NOTICES.md because of its size) that is not the file THIRD-PARTY-NOTICES.md in the same package
+        describes: another size or SHA-256, or none stated;
       - carries the repository README instead of the package readme (raw HTML, a link or image that is not
         absolute https, or an install command for another version);
       - carries an icon that is not a square PNG of at least 128 px and at most 1 MB (nuget.org's limit);
@@ -36,7 +46,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # The version being released: VersionPrefix plus VersionSuffix in Directory.Build.props. A version published on
 # nuget.org is permanent, so the check pins it exactly. Change it together with that file when a new version is
 # released; this is the only copy of the pin.
-$expectedVersion = '1.0.0-rc.2'
+$expectedVersion = '1.0.0-rc.3'
 $expectedId = 'PDFStream.NET'
 $expectedRepository = 'https://github.com/P4Software/PDFStream.NET'
 
@@ -69,10 +79,12 @@ try {
     [xml] $nuspec = $nuspecText
     $readme = Read-EntryText $zip 'README.md'
     $icon = Read-EntryBytes $zip 'icon.png'
+    $notices = Read-EntryText $zip 'THIRD-PARTY-NOTICES.md'
+    $rustNotices = Read-EntryBytes $zip 'THIRD-PARTY-NOTICES-rust-library.html'
 } finally { $zip.Dispose() }
 
 $problems = @()
-foreach ($required in 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md', 'icon.png', "lib/net8.0-windows7.0/$expectedId.dll", "lib/net10.0-windows7.0/$expectedId.dll") {
+foreach ($required in 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES-rust-library.html', 'README.md', 'icon.png', "lib/net8.0-windows7.0/$expectedId.dll", "lib/net10.0-windows7.0/$expectedId.dll", "lib/net8.0-windows7.0/es/$expectedId.resources.dll", "lib/net10.0-windows7.0/es/$expectedId.resources.dll") {
     if ($entries -cnotcontains $required) { $problems += "missing file: $required" }
 }
 
@@ -94,13 +106,35 @@ if ((Get-MetadataText 'authors') -ne 'P4 Software') { $problems += 'the authors 
 if ([string]::IsNullOrWhiteSpace((Get-MetadataText 'releaseNotes'))) { $problems += 'the package has no release notes' }
 $repository = $metadata.SelectSingleNode("*[local-name()='repository']")
 if ($null -eq $repository -or $repository.GetAttribute('url') -cne $expectedRepository) { $problems += 'the repository URL is missing or wrong' }
+
+# The PDFium package version the notices in the package describe: the only text in bold in the "Package" row. $null
+# when there is not exactly one, which is a problem of its own (a missing notices file is already reported above).
+$noticesPdfium = $null
+if ($null -ne $notices) {
+    $rows = @($notices -split '\r?\n' | Where-Object { $_.StartsWith('| Package | [`bblanchon.PDFium.Win32`](', [StringComparison]::Ordinal) })
+    $bold = @($rows | ForEach-Object { [regex]::Matches($_, '\*\*([^*]+)\*\*') } | ForEach-Object { $_.Groups[1].Value })
+    if ($rows.Count -eq 1 -and $bold.Count -eq 1 -and $bold[0] -match '^\d+\.\d+\.\d+$') { $noticesPdfium = $bold[0] }
+    else { $problems += "THIRD-PARTY-NOTICES.md must name exactly one bblanchon.PDFium.Win32 version, in bold, in its 'Package' row; found $($rows.Count) such rows with $($bold.Count) texts in bold: $($bold -join ', ')" }
+}
 $groups = @($metadata.SelectNodes("*[local-name()='dependencies']/*[local-name()='group']"))
 if ($groups.Count -eq 0) { $problems += 'the package has no dependency groups' }
 foreach ($group in $groups) {
     $pdfium = @($group.SelectNodes("*[local-name()='dependency'][@id='bblanchon.PDFium.Win32']"))
     if ($pdfium.Count -ne 1) { $problems += "$($group.GetAttribute('targetFramework')) does not depend on bblanchon.PDFium.Win32 (pdfium.dll)" }
-    # The exact PDFium build that was tested (the nuspec writes it as "160.0.8165", which NuGet reads as "160.0.8165 or newer").
-    elseif ($pdfium[0].GetAttribute('version') -cne '160.0.8165') { $problems += "$($group.GetAttribute('targetFramework')) depends on bblanchon.PDFium.Win32 $($pdfium[0].GetAttribute('version')), not 160.0.8165" }
+    # The nuspec writes the version alone, which NuGet reads as "this version or newer".
+    elseif ($null -ne $noticesPdfium -and $pdfium[0].GetAttribute('version') -cne $noticesPdfium) { $problems += "$($group.GetAttribute('targetFramework')) depends on bblanchon.PDFium.Win32 $($pdfium[0].GetAttribute('version')), but THIRD-PARTY-NOTICES.md in the package describes $noticesPdfium; redo the notices for the new build (see 'Updating PDFium' in CONTRIBUTING.md)" }
+}
+
+# The notices state the size and SHA-256 of the separate file in one line, written by tools/check-pdfium-release.ps1. The
+# two files must belong together. (A file that is missing altogether is already reported above.)
+if ($null -ne $notices) {
+    $stated = @([regex]::Matches($notices, '(?m)^- `THIRD-PARTY-NOTICES-rust-library\.html`: (\d+) bytes, SHA-256 `([0-9a-f]{64})`\r?$'))
+    if ($stated.Count -ne 1) { $problems += "THIRD-PARTY-NOTICES.md must state the size and SHA-256 of THIRD-PARTY-NOTICES-rust-library.html in exactly one line; found $($stated.Count) such lines" }
+    elseif ($null -ne $rustNotices) {
+        $statedFile = "$($stated[0].Groups[1].Value) bytes, SHA-256 $($stated[0].Groups[2].Value)"
+        $actualFile = "$($rustNotices.Length) bytes, SHA-256 $([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($rustNotices)).ToLowerInvariant())"
+        if ($actualFile -cne $statedFile) { $problems += "THIRD-PARTY-NOTICES-rust-library.html in the package is not the file THIRD-PARTY-NOTICES.md describes: it is $actualFile, but the notices state $statedFile (see 'Updating PDFium' in CONTRIBUTING.md)" }
+    }
 }
 
 # The package readme must be the one written for nuget.org (src/PDFStream.NET/README.nuget.md), not the GitHub
@@ -132,5 +166,5 @@ if ($unexpected.Count -gt 0) { $problems += "unexpected files: $($unexpected -jo
 
 "Package: $($package.Name)"; $entries | Sort-Object | ForEach-Object { "  $_" }
 if ($problems.Count -gt 0) { $problems | ForEach-Object { "::error title=Package check::$_" }; exit 1 }
-"The $expectedId package has the licence, the third-party notices, the package readme, the icon, the metadata and the PDFium dependency."
+"The $expectedId package has the licence, the third-party notices with the separate Rust file they describe, the package readme, the icon, the library with its Spanish texts, the metadata and a PDFium dependency on the version the notices describe ($noticesPdfium)."
 exit 0

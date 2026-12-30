@@ -74,6 +74,15 @@ internal static class RawPdfium
     });
 
     /// <summary>
+    /// Draws page 1 on a device context with FPDF_RenderPage, with the place of the page passed on to PDFium as it is.
+    /// </summary>
+    public static void RenderOn(IntPtr hdc, byte[] pdf, Rectangle destination, int quarterTurns) => WithPage(pdf, 0, null, (_, page) =>
+    {
+        Assert.NotEqual(0, PdfiumNative.FPDF_RenderPage(hdc, page, destination.X, destination.Y, destination.Width, destination.Height, quarterTurns, PrintFlags));
+        return 0;
+    });
+
+    /// <summary>
     /// Opens a private copy of the PDF, loads the page at <paramref name="pageIndex"/> and runs
     /// <paramref name="use"/> with the document and page pointers, all under the process-wide PDFium lock, then
     /// closes everything again. <paramref name="password"/> opens a password-protected PDF.

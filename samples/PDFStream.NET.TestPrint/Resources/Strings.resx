@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The texts the test-print sample shows, in English (the neutral language: every culture other than Spanish gets
+  these). The Spanish texts are in Strings.es.resx, with the same names: change both files together. The tests compare
+  them. Texts.cs reads the texts by name; there is no generated class.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>PDFStream.NET test print</value>
+  </data>
+  <data name="UnexpectedBeforeStart" xml:space="preserve">
+    <value>Something unexpected went wrong before the program could start, and nothing was printed.</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>Something unexpected went wrong, and nothing was printed.</value>
+  </data>
+  <data name="WindowsReported" xml:space="preserve">
+    <value>What Windows reported: {0}</value>
+    <comment>{0} = the text of the error, not translated</comment>
+  </data>
+  <data name="TryAgainOrSendText" xml:space="preserve">
+    <value>Please try again. If it keeps happening, send this text to whoever looks after this program.</value>
+  </data>
+  <data name="PressAnyKey" xml:space="preserve">
+    <value>Press any key to close this window...</value>
+  </data>
+  <data name="NextStepsTitle" xml:space="preserve">
+    <value>What to do next:</value>
+  </data>
+  <data name="NextStepOpen" xml:space="preserve">
+    <value>  1. Open that file in Notepad (right-click it, then Open with).</value>
+  </data>
+  <data name="NextStepFillIn" xml:space="preserve">
+    <value>  2. Copy your printer's name into PrinterName and set PdfFile to the PDF you want to print.</value>
+  </data>
+  <data name="NextStepRunAgain" xml:space="preserve">
+    <value>  3. Save the file and double-click this program again.</value>
+  </data>
+  <data name="NothingPrintedFileExplains" xml:space="preserve">
+    <value>Nothing was printed. The file explains every setting.</value>
+  </data>
+  <data name="CheckingSettings" xml:space="preserve">
+    <value>Checking your settings in {0}</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="ProblemLanguageUnknown" xml:space="preserve">
+    <value>  Problem: Language is "{0}" in settings.json, and .NET does not know a language with that name. Use "es" for Spanish, "en" for English, or "" for the display language of Windows.</value>
+    <comment>{0} = the text of the Language setting</comment>
+  </data>
+  <data name="ProblemPrinterNameEmpty" xml:space="preserve">
+    <value>  Problem: PrinterName is empty in settings.json, so I do not know which printer to use.</value>
+  </data>
+  <data name="CopyPrinterName" xml:space="preserve">
+    <value>  Copy one of the names above exactly into PrinterName in settings.json.</value>
+  </data>
+  <data name="ProblemPrinterNotInstalled" xml:space="preserve">
+    <value>  Problem: the printer "{0}" is not installed on this computer.</value>
+    <comment>{0} = the printer name in the settings</comment>
+  </data>
+  <data name="OkPrinterInstalled" xml:space="preserve">
+    <value>  OK: the printer "{0}" is installed.</value>
+    <comment>{0} = the printer name</comment>
+  </data>
+  <data name="ProblemPdfFileEmpty" xml:space="preserve">
+    <value>  Problem: PdfFile is empty in settings.json, so I do not know which PDF to print. Set PdfFile to the PDF you want to print.</value>
+  </data>
+  <data name="OkPdfFound" xml:space="preserve">
+    <value>  OK: the PDF file was found: {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="ProblemPdfNotFound" xml:space="preserve">
+    <value>  Problem: the PDF file was not found: {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="PutPdfThere" xml:space="preserve">
+    <value>  Put the PDF there, or change PdfFile in settings.json to where it really is.</value>
+  </data>
+  <data name="ProblemCopies" xml:space="preserve">
+    <value>  Problem: Copies must be 1 or more, but settings.json says {0}. Change Copies to a whole number such as 1.</value>
+    <comment>{0} = the number in the settings</comment>
+  </data>
+  <data name="ProblemMemoryLimit" xml:space="preserve">
+    <value>  Problem: MemoryLimitMB must be 0 (no limit) or at least {1}, but settings.json says {0}. Change MemoryLimitMB to 0 or to a larger number.</value>
+    <comment>{0} = the number in the settings; {1} = the lowest limit</comment>
+  </data>
+  <data name="ProblemTimeLimit" xml:space="preserve">
+    <value>  Problem: TimeLimitSeconds must be 0 (no limit) or more, but settings.json says {0}. Change TimeLimitSeconds to 0 or to a number of seconds such as 60.</value>
+    <comment>{0} = the number in the settings</comment>
+  </data>
+  <data name="NothingPrintedFixProblems" xml:space="preserve">
+    <value>Nothing was printed. Fix the problems above in {0}, save it and double-click this program again.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="AllPages" xml:space="preserve">
+    <value>all pages</value>
+  </data>
+  <data name="NoOutputFile" xml:space="preserve">
+    <value>(none, it goes to the printer)</value>
+  </data>
+  <data name="DryRun" xml:space="preserve">
+    <value>This is a DRY RUN: ReallyPrint is false in settings.json, so nothing was sent to the printer.</value>
+  </data>
+  <data name="DryRunWouldSend" xml:space="preserve">
+    <value>This is exactly what would be sent:</value>
+  </data>
+  <data name="PlanPrinter" xml:space="preserve">
+    <value>  Printer:     {0}</value>
+    <comment>{0} = the printer name; keep the values of the six Plan lines aligned</comment>
+  </data>
+  <data name="PlanPdfFile" xml:space="preserve">
+    <value>  PDF file:    {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="PlanCopies" xml:space="preserve">
+    <value>  Copies:      {0}</value>
+    <comment>{0} = the number of copies</comment>
+  </data>
+  <data name="PlanPages" xml:space="preserve">
+    <value>  Pages:       {0}</value>
+    <comment>{0} = the page range, or the text AllPages</comment>
+  </data>
+  <data name="PlanOutputFile" xml:space="preserve">
+    <value>  Output file: {0}</value>
+    <comment>{0} = the output file, or the text NoOutputFile</comment>
+  </data>
+  <data name="PlanProcess" xml:space="preserve">
+    <value>  Process:     {0}</value>
+    <comment>{0} = the text SameProcess or SeparateProcess</comment>
+  </data>
+  <data name="SameProcess" xml:space="preserve">
+    <value>this program itself</value>
+  </data>
+  <data name="SeparateProcess" xml:space="preserve">
+    <value>a separate process (memory limit: {0}; time limit: {1})</value>
+    <comment>{0} = the memory limit and {1} = the time limit: the text NoLimit, Megabytes or Seconds</comment>
+  </data>
+  <data name="NoLimit" xml:space="preserve">
+    <value>none</value>
+  </data>
+  <data name="Megabytes" xml:space="preserve">
+    <value>up to {0} MB</value>
+    <comment>{0} = a number</comment>
+  </data>
+  <data name="Seconds" xml:space="preserve">
+    <value>up to {0} seconds</value>
+    <comment>{0} = a number</comment>
+  </data>
+  <data name="ToReallyPrint" xml:space="preserve">
+    <value>Nothing was printed. To really print, open settings.json, change "ReallyPrint": false to "ReallyPrint": true,</value>
+    <comment>The setting and its values stay as they are</comment>
+  </data>
+  <data name="ToReallyPrintSave" xml:space="preserve">
+    <value>save the file and double-click this program again.</value>
+    <comment>The rest of the sentence that ToReallyPrint starts</comment>
+  </data>
+  <data name="Sending" xml:space="preserve">
+    <value>Sending {0} to "{1}" (ReallyPrint is true)...</value>
+    <comment>{0} = the file name of the PDF; {1} = the printer name</comment>
+  </data>
+  <data name="Printed" xml:space="preserve">
+    <value>Printed: {0} page(s) were sent to "{1}".</value>
+    <comment>{0} = the number of pages; {1} = the printer name</comment>
+  </data>
+  <data name="PrinterWritesFile" xml:space="preserve">
+    <value>The printer was asked to write the result to: {0}</value>
+    <comment>{0} = the full path of the output file</comment>
+  </data>
+  <data name="NotPrinted" xml:space="preserve">
+    <value>The document was NOT printed: {0} page(s) were sent.</value>
+    <comment>{0} = the number of pages</comment>
+  </data>
+  <data name="Details" xml:space="preserve">
+    <value>Details: {0}</value>
+    <comment>{0} = the technical details of the library, not translated</comment>
+  </data>
+  <data name="NoPrinters" xml:space="preserve">
+    <value>  Windows reports no installed printers. Install a printer in Windows settings (or check that the Print Spooler service is running), then try again.</value>
+  </data>
+  <data name="InstalledPrinters" xml:space="preserve">
+    <value>  These printers are installed on this computer:</value>
+  </data>
+  <data name="SettingsCannotCreate" xml:space="preserve">
+    <value>There is no settings file yet, and I could not create one at {0} because Windows does not allow writing to that folder. Copy the whole program folder to a place you can write to, such as your Desktop, and double-click the program there.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="SettingsCreated" xml:space="preserve">
+    <value>This is the first run, so there was no settings file yet. I created one for you at:
+  {0}</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="SettingsUnreadable" xml:space="preserve">
+    <value>I could not read your settings file at {0}.{1} Check that every text is in double quotes, that Copies, MemoryLimitMB and TimeLimitSeconds are plain whole numbers, that ReallyPrint and SeparateProcess are true or false without quotes, that Windows paths use forward slashes or doubled backslashes (a single backslash is not allowed), and that a path pasted from Explorer does not have extra quote marks around it (remove the doubled quotes). To start again, delete the file and run the program: it creates a fresh one.</value>
+    <comment>{0} = the full path of settings.json; {1} = the text SettingsLookNearLine, or nothing</comment>
+  </data>
+  <data name="SettingsLookNearLine" xml:space="preserve">
+    <value> Look near line {0}.</value>
+    <comment>{0} = the line number; starts with a space because it follows a sentence</comment>
+  </data>
+  <data name="SettingsCannotOpen" xml:space="preserve">
+    <value>I could not open your settings file at {0}. Close any program that has it open and try again.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="StarterIntro" xml:space="preserve">
+    <value>PDFStream.NET test-print settings.
+Lines that start with // are comments: they explain each setting and are ignored.
+Save this file, then double-click PDFStream.NET.TestPrint.exe again.
+Windows paths: write them with forward slashes (C:/Docs/a.pdf) or double backslashes (C:\\Docs\\a.pdf).</value>
+    <comment>The Starter texts are the comments of settings.json; each line gets // in front of it</comment>
+  </data>
+  <data name="StarterLanguage" xml:space="preserve">
+    <value>Language: the language of this program and of the print messages: "es" for Spanish, "en" for English.
+Leave it empty ("") to use the display language of Windows. A language other than Spanish shows English.
+This file was written in the display language of Windows, because the setting could not be read before the file
+existed. Changing Language does not change these comments; delete the file to have it written again.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPrinterName" xml:space="preserve">
+    <value>PrinterName: the printer to use, exactly as Windows lists it.
+Leave it empty and run the program: it lists every installed printer, and you copy one name here.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPdfFile" xml:space="preserve">
+    <value>PdfFile: the PDF to print. A path without a folder (like test.pdf) is looked for next to this program.
+Explorer's "Copy as path" adds quote marks around the path: the program removes them, but if the
+file then will not load, remove the doubled quote marks yourself ("C:/Docs/a.pdf", not ""C:/Docs/a.pdf"").</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterCopies" xml:space="preserve">
+    <value>Copies: how many copies to print. A whole number, 1 or more.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPages" xml:space="preserve">
+    <value>Pages: which pages to print, for example "1-3, 5". Leave it empty ("") to print every page.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterOutputFile" xml:space="preserve">
+    <value>OutputFile: for printers that can print into a file, such as "Microsoft Print to PDF".
+Give the file to create, for example "result.pdf" (saved next to this program). Leave empty ("") for none.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterSeparateProcess" xml:space="preserve">
+    <value>SeparateProcess: true prints the document in a second process of this program, which ends with the job.
+If a damaged PDF makes it crash, you get a message here instead of a window that disappears.
+false (the default) prints in this program itself. The two limits below only apply with true.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterMemoryLimitMB" xml:space="preserve">
+    <value>MemoryLimitMB: the most memory the separate process may use, in megabytes: 0 for no limit, or 128 or more.
+Leave room for the size of the PDF. A document that needs more is not printed.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterTimeLimitSeconds" xml:space="preserve">
+    <value>TimeLimitSeconds: how long the separate process may take, in seconds. 0 means no limit.
+A job that takes longer is stopped, and some of its pages may be printed by then.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterReallyPrint" xml:space="preserve">
+    <value>ReallyPrint: false (the default) is a DRY RUN. The program only checks your settings and shows
+what it would send, and nothing is printed. Change it to true to really send the PDF to the printer.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+</root>

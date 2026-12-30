@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The program the tests start as a worker process (PrintOptions.Worker). Under its own name it is an ordinary worker, and
+    an ordinary program that prints through itself. The tests also copy its .exe under other names, and it then plays a
+    broken or hostile worker; see Program.cs. Target frameworks and language settings come from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>PDFStream.NET.TestWorker</RootNamespace>
+    <AssemblyName>PDFStream.NET.TestWorker</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <!-- Never published as a package. -->
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PDFStream.NET.Tests" />
+  </ItemGroup>
+
+  <!--
+    The document and the print controller of the tests, for jobs that must do the same in a worker as in the calling
+    process. They are compiled here only; the tests take them from this program.
+  -->
+  <ItemGroup>
+    <Compile Include="..\PDFStream.NET.Tests\Printing\FakePdfDocument.cs" Link="Fakes\FakePdfDocument.cs" />
+    <Compile Include="..\PDFStream.NET.Tests\Printing\FakePrintController.cs" Link="Fakes\FakePrintController.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PDFStream.NET\PDFStream.NET.csproj" />
+  </ItemGroup>
+</Project>

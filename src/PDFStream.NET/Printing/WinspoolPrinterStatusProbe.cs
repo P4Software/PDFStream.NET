@@ -33,14 +33,16 @@ internal sealed class WinspoolPrinterStatusProbe : IPrinterStatusProbe
     }
 
     /// <inheritdoc/>
-    public PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes)
+    public PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes, out int errorCode)
     {
         status = 0;
         attributes = 0;
+        errorCode = 0;
 
         if (!OpenPrinter(printerName, out IntPtr printer, IntPtr.Zero))
         {
-            return Marshal.GetLastPInvokeError() == RpcServerUnavailable
+            errorCode = Marshal.GetLastPInvokeError();
+            return errorCode == RpcServerUnavailable
                 ? PrinterStatusReadOutcome.SpoolerNotRunning
                 : PrinterStatusReadOutcome.CannotOpen;
         }
@@ -50,8 +52,10 @@ internal sealed class WinspoolPrinterStatusProbe : IPrinterStatusProbe
             // The first call only asks how large the variable-length PRINTER_INFO_2 block is; it fails
             // with "insufficient buffer" by design, so its result is not checked.
             GetPrinter(printer, InfoLevel2, IntPtr.Zero, 0, out int needed);
+            int sizeError = Marshal.GetLastPInvokeError();
             if (needed < Marshal.SizeOf<PrinterInfo2>())
             {
+                errorCode = sizeError;
                 return PrinterStatusReadOutcome.Unreadable;
             }
 
@@ -60,6 +64,7 @@ internal sealed class WinspoolPrinterStatusProbe : IPrinterStatusProbe
             {
                 if (!GetPrinter(printer, InfoLevel2, buffer, needed, out _))
                 {
+                    errorCode = Marshal.GetLastPInvokeError();
                     return PrinterStatusReadOutcome.Unreadable;
                 }
 
@@ -85,26 +90,31 @@ internal sealed class WinspoolPrinterStatusProbe : IPrinterStatusProbe
     /// goes over the network, and closes it again at once. Only RPC_S_SERVER_UNAVAILABLE counts as "stopped":
     /// any other refusal (for example a permission problem) says nothing certain about the service.
     /// </remarks>
-    public bool IsSpoolerStopped()
+    public bool IsSpoolerStopped(out int errorCode)
     {
+        errorCode = 0;
         if (OpenPrinter(null, out IntPtr server, IntPtr.Zero))
         {
             ClosePrinter(server);
             return false;
         }
 
-        return Marshal.GetLastPInvokeError() == RpcServerUnavailable;
+        errorCode = Marshal.GetLastPInvokeError();
+        return errorCode == RpcServerUnavailable;
     }
 
     /// <summary>OpenPrinterW. A <see langword="null"/> name opens the local print server instead of a printer.</summary>
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-    private static extern bool OpenPrinter(string? printerName, out IntPtr printer, IntPtr defaults);
+    internal static extern bool OpenPrinter(string? printerName, out IntPtr printer, IntPtr defaults);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("winspool.drv", EntryPoint = "GetPrinterW", ExactSpelling = true, SetLastError = true)]
     private static extern bool GetPrinter(IntPtr printer, int level, IntPtr buffer, int bufferSize, out int needed);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("winspool.drv", ExactSpelling = true, SetLastError = true)]
-    private static extern bool ClosePrinter(IntPtr printer);
+    internal static extern bool ClosePrinter(IntPtr printer);
 
     /// <summary>
     /// PRINTER_INFO_2W. The thirteen pointers come first, so the layout differs between 32-bit and

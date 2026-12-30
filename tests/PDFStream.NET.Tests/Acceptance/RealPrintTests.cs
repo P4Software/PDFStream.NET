@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using PDFStream.NET.Engine;
 using PDFStream.NET.Printing;
 using PDFStream.NET.Tests.Fixtures;
+using PDFStream.NET.Tests.Printing;
 using Xunit;
 
 namespace PDFStream.NET.Tests.Acceptance;
@@ -113,6 +114,37 @@ public sealed class RealPrintTests : IDisposable
         AssertOutputPages(output, expectedPages: 5);
     }
 
+    /// <summary>
+    /// Pages PDFium draws into a bitmap first (an image mask, a blend mode) come out whole and in the middle of the sheet
+    /// at actual size, both a small one and one of 200 x 200 inches. The small one used to leave the sheet blank, and the
+    /// large one used to fail.
+    /// </summary>
+    [Theory]
+    [InlineData(PlacedContent.Plain, 288, 216)]
+    [InlineData(PlacedContent.ImageMask, 288, 216)]
+    [InlineData(PlacedContent.ScreenBlend, 288, 216)]
+    [InlineData(PlacedContent.Plain, 14400, 14400)]
+    [InlineData(PlacedContent.ImageMask, 14400, 14400)]
+    [InlineData(PlacedContent.ScreenBlend, 14400, 14400)]
+    public void Actual_size_puts_the_middle_of_the_page_in_the_middle_of_the_sheet(PlacedContent content, int width, int height)
+    {
+        RequirePrinter();
+        string output = OutputPath("placed.pdf");
+
+        PrintResult result = PrintWithTimeout(
+            PlacementFixtureFactory.Create(width, height, content),
+            new PrintOptions { PrinterName = PrinterName, OutputFile = output, Scale = ScaleMode.ActualSize });
+
+        Assert.True(result.Succeeded, result.Details ?? result.Message);
+        AssertOutputPages(output, expectedPages: 1);
+        Assert.Equal(PdfLoadStatus.Ok, new PdfiumEngine().TryLoad(File.ReadAllBytes(output), null, out IPdfDocument? printed));
+        using (printed)
+        {
+            using Bitmap sheet = printed!.RenderToBitmap(0, 150, quarterTurns: 0);
+            PagePictureTests.AssertCentreMarks(sheet, 150);
+        }
+    }
+
     /// <summary>A page range prints only the pages named, not the whole document.</summary>
     [Fact]
     public void Page_range_prints_only_selected_pages()
@@ -199,9 +231,9 @@ public sealed class RealPrintTests : IDisposable
 
     /// <summary>
     /// Print to PDF accepts the page as drawing commands on the printer's device context, so the bitmap
-    /// fallback is never used. The page painter has no public or internal switch that reports this, so the
-    /// check goes through the engine seam the facade already has: a wrapper around the real engine counts
-    /// which drawing calls the job makes.
+    /// fallback is never used. The diagnostic events report the path of every page too, but this test looks at
+    /// what was really called, whatever the events say. So it goes through the engine seam the facade already
+    /// has: a wrapper around the real engine counts which drawing calls the job makes.
     /// </summary>
     [Fact]
     public void Print_to_pdf_uses_the_vector_path_not_the_bitmap_fallback()
@@ -216,7 +248,7 @@ public sealed class RealPrintTests : IDisposable
             options,
             spy,
             SystemPrinterCatalog.Instance,
-            (doc, pages, settings, name, scale, token) => PrintJob.Run(doc, pages, settings, name, scale, token)));
+            (doc, pages, settings, name, scale, token, _) => PrintJob.Run(doc, pages, settings, name, scale, token)));
 
         _output.WriteLine($"Device context renders: {spy.DeviceContextRenders}, bitmap renders: {spy.BitmapRenders}");
         Assert.True(result.Succeeded, result.Message);
@@ -337,7 +369,7 @@ public sealed class RealPrintTests : IDisposable
     {
         try
         {
-            PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PrinterName, out uint status, out uint attributes);
+            PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PrinterName, out uint status, out uint attributes, out _);
             string jobs = CountJobs(PrinterName) is int count ? $"{count} job(s) in the queue" : "the number of jobs could not be read";
             return outcome == PrinterStatusReadOutcome.Read
                 ? $"status 0x{status:X8}, attributes 0x{attributes:X8}, {jobs}"
@@ -462,6 +494,12 @@ public sealed class RealPrintTests : IDisposable
             {
                 Interlocked.Increment(ref owner._bitmapRenders);
                 return real.RenderToBitmap(pageIndex, dpi, quarterTurns);
+            }
+
+            public Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns)
+            {
+                Interlocked.Increment(ref owner._bitmapRenders);
+                return real.RenderRegion(pageIndex, pagePixels, region, quarterTurns);
             }
 
             public void Dispose() => real.Dispose();

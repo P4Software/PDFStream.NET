@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace PDFStream.NET.TestPrint;
@@ -8,6 +9,13 @@ namespace PDFStream.NET.TestPrint;
 /// </summary>
 public sealed class TestPrintSettings
 {
+    /// <summary>
+    /// The language of the program and of the library's messages it shows, as a culture name: <c>es</c> for Spanish,
+    /// <c>en</c> for English. Empty (the default) means the display language of Windows. It exists because Windows is
+    /// often installed in English where the person at the keyboard reads Spanish.
+    /// </summary>
+    public string Language { get; init; } = string.Empty;
+
     /// <summary>The printer to print to, exactly as Windows lists it. Empty means "show me the list of printers".</summary>
     public string PrinterName { get; init; } = string.Empty;
 
@@ -22,6 +30,18 @@ public sealed class TestPrintSettings
 
     /// <summary>The file to write instead of printing on paper, for printers such as Microsoft Print to PDF. Empty means none.</summary>
     public string OutputFile { get; init; } = string.Empty;
+
+    /// <summary>
+    /// <see langword="true"/> prints in a process of its own, a second start of this program that ends with the job, so
+    /// that a damaged PDF cannot end this one. <see langword="false"/> (the default) prints in this process.
+    /// </summary>
+    public bool SeparateProcess { get; init; }
+
+    /// <summary>The most memory the separate process may use, in megabytes; 0 (the default) means no limit.</summary>
+    public int MemoryLimitMB { get; init; }
+
+    /// <summary>The longest the separate process may take, in seconds; 0 (the default) means no limit.</summary>
+    public int TimeLimitSeconds { get; init; }
 
     /// <summary>
     /// <see langword="false"/> (the default) is a dry run that only checks and reports; <see langword="true"/>
@@ -58,43 +78,75 @@ public static class SettingsFile
 
     /// <summary>The names of every setting, in the order they appear in the starter file.</summary>
     public static readonly IReadOnlyList<string> Keys =
-        new[] { "PrinterName", "PdfFile", "Copies", "Pages", "OutputFile", "ReallyPrint" };
+        new[] { "Language", "PrinterName", "PdfFile", "Copies", "Pages", "OutputFile", "SeparateProcess", "MemoryLimitMB", "TimeLimitSeconds", "ReallyPrint" };
 
     /// <summary>
-    /// The text written on the first run. It is a plain string (not a serialised object) because JSON
-    /// has no comments of its own and the comments are the documentation for the person editing it.
+    /// The text written on the first run, with its comments in the language of
+    /// <see cref="CultureInfo.CurrentUICulture"/>. It is put together from lines (not a serialised object) because
+    /// JSON has no comments of its own and the comments are the documentation for the person editing it. The setting
+    /// names and their values are the same in every language.
     /// </summary>
-    public const string StarterContent = """
+    /// <returns>The text of the starter file.</returns>
+    public static string CreateStarterContent()
+    {
+        var lines = new List<string> { "{" };
+        AddComment(lines, "StarterIntro");
+        AddSetting(lines, "StarterLanguage", """
+            "Language": "",
+            """);
+        AddSetting(lines, "StarterPrinterName", """
+            "PrinterName": "",
+            """);
+        AddSetting(lines, "StarterPdfFile", """
+            "PdfFile": "test.pdf",
+            """);
+        AddSetting(lines, "StarterCopies", """
+            "Copies": 1,
+            """);
+        AddSetting(lines, "StarterPages", """
+            "Pages": "",
+            """);
+        AddSetting(lines, "StarterOutputFile", """
+            "OutputFile": "",
+            """);
+        AddSetting(lines, "StarterSeparateProcess", """
+            "SeparateProcess": false,
+            """);
+        AddSetting(lines, "StarterMemoryLimitMB", """
+            "MemoryLimitMB": 0,
+            """);
+        AddSetting(lines, "StarterTimeLimitSeconds", """
+            "TimeLimitSeconds": 0,
+            """);
+        AddSetting(lines, "StarterReallyPrint", """
+            "ReallyPrint": false
+            """);
+        lines.Add("}");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>Adds an empty line, a setting's explanation and the setting itself.</summary>
+    /// <param name="lines">The lines of the file so far.</param>
+    /// <param name="textName">The name of the explanation in the resource files.</param>
+    /// <param name="setting">The setting with its default value, as JSON.</param>
+    private static void AddSetting(List<string> lines, string textName, string setting)
+    {
+        lines.Add(string.Empty);
+        AddComment(lines, textName);
+        lines.Add("  " + setting);
+    }
+
+    /// <summary>Adds a text from the resource files as comment lines.</summary>
+    /// <param name="lines">The lines of the file so far.</param>
+    /// <param name="textName">The name of the text in the resource files.</param>
+    private static void AddComment(List<string> lines, string textName)
+    {
+        // Every line of the text needs its own //, or the file would no longer be readable settings.
+        foreach (string line in Texts.Get(textName).ReplaceLineEndings("\n").Split('\n'))
         {
-          // PDFStream.NET test-print settings.
-          // Lines that start with // are comments: they explain each setting and are ignored.
-          // Save this file, then double-click PDFStream.NET.TestPrint.exe again.
-          // Windows paths: write them with forward slashes (C:/Docs/a.pdf) or double backslashes (C:\\Docs\\a.pdf).
-
-          // PrinterName: the printer to use, exactly as Windows lists it.
-          // Leave it empty and run the program: it lists every installed printer, and you copy one name here.
-          "PrinterName": "",
-
-          // PdfFile: the PDF to print. A path without a folder (like test.pdf) is looked for next to this program.
-          // Explorer's "Copy as path" adds quote marks around the path: the program removes them, but if the
-          // file then will not load, remove the doubled quote marks yourself ("C:/Docs/a.pdf", not ""C:/Docs/a.pdf"").
-          "PdfFile": "test.pdf",
-
-          // Copies: how many copies to print. A whole number, 1 or more.
-          "Copies": 1,
-
-          // Pages: which pages to print, for example "1-3, 5". Leave it empty ("") to print every page.
-          "Pages": "",
-
-          // OutputFile: for printers that can print into a file, such as "Microsoft Print to PDF".
-          // Give the file to create, for example "result.pdf" (saved next to this program). Leave empty ("") for none.
-          "OutputFile": "",
-
-          // ReallyPrint: false (the default) is a DRY RUN. The program only checks your settings and shows
-          // what it would send, and nothing is printed. Change it to true to really send the PDF to the printer.
-          "ReallyPrint": false
+            lines.Add("  // " + line);
         }
-        """;
+    }
 
     /// <summary>
     /// Reads the options with the leniency a hand-edited file needs: // comments are skipped, a comma
@@ -124,11 +176,15 @@ public static class SettingsFile
         TestPrintSettings defaults = new();
         return new TestPrintSettings
         {
+            Language = (read.Language ?? defaults.Language).Trim(),
             PrinterName = Unquote(read.PrinterName ?? defaults.PrinterName),
             PdfFile = Unquote(read.PdfFile ?? defaults.PdfFile),
             Copies = read.Copies,
             Pages = (read.Pages ?? defaults.Pages).Trim(),
             OutputFile = Unquote(read.OutputFile ?? defaults.OutputFile),
+            SeparateProcess = read.SeparateProcess,
+            MemoryLimitMB = read.MemoryLimitMB,
+            TimeLimitSeconds = read.TimeLimitSeconds,
             ReallyPrint = read.ReallyPrint,
         };
     }
@@ -162,17 +218,16 @@ public static class SettingsFile
         {
             try
             {
-                File.WriteAllText(path, StarterContent, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.WriteAllText(path, CreateStarterContent(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return new SettingsLoadResult(SettingsOutcome.Invalid, null,
-                    $"There is no settings file yet, and I could not create one at {path} because Windows does not allow writing to that folder. " +
-                    "Copy the whole program folder to a place you can write to, such as your Desktop, and double-click the program there.", path);
+                    Texts.Format("SettingsCannotCreate", path), path);
             }
 
             return new SettingsLoadResult(SettingsOutcome.Created, null,
-                $"This is the first run, so there was no settings file yet. I created one for you at:{Environment.NewLine}  {path}", path);
+                Texts.Format("SettingsCreated", path).ReplaceLineEndings(), path);
         }
 
         try
@@ -182,18 +237,14 @@ public static class SettingsFile
         catch (JsonException ex)
         {
             // Only the line number is shown, never the exception text or a stack trace: they mean nothing to the reader.
-            string where = ex.LineNumber is long line ? $" Look near line {line + 1}." : string.Empty;
+            string where = ex.LineNumber is long line ? Texts.Format("SettingsLookNearLine", line + 1) : string.Empty;
             return new SettingsLoadResult(SettingsOutcome.Invalid, null,
-                $"I could not read your settings file at {path}.{where} " +
-                "Check that every text is in double quotes, that Copies is a plain number, that ReallyPrint is true or false without quotes, " +
-                "that Windows paths use forward slashes or doubled backslashes (a single backslash is not allowed), " +
-                "and that a path pasted from Explorer does not have extra quote marks around it (remove the doubled quotes). " +
-                "To start again, delete the file and run the program: it creates a fresh one.", path);
+                Texts.Format("SettingsUnreadable", path, where), path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new SettingsLoadResult(SettingsOutcome.Invalid, null,
-                $"I could not open your settings file at {path}. Close any program that has it open and try again.", path);
+                Texts.Format("SettingsCannotOpen", path), path);
         }
     }
 }

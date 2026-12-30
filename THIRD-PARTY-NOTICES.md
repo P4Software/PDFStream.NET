@@ -2,43 +2,59 @@
 
 PDFStream.NET is released under the MIT licence (see [LICENSE](LICENSE)), copyright 2026 P4 Software.
 It ships with, or depends on, the third-party software listed below. Each component stays under its
-own licence; the full licence texts are reproduced at the end of this file.
+own licence. The full licence texts are reproduced at the end of this file, except one that is too large for
+it: the licence page of the Rust Standard Library is the separate file
+[THIRD-PARTY-NOTICES-rust-library.html](THIRD-PARTY-NOTICES-rust-library.html), which belongs to these notices.
 
 ## PDF engine: PDFium
+
+<!--
+  The package version in bold in the "Package" row is read by .github/scripts/check-package.ps1, which compares it with
+  the version the PDFStream.NET package depends on. Keep it the only text in bold in that row. It, the paragraph "What
+  was checked" and the PDFium licence texts are written by: pwsh -File tools/check-pdfium-release.ps1 -UpdateNotices
+  The same command writes THIRD-PARTY-NOTICES-rust-library.html and the line with its size and SHA-256 under "Licence
+  texts", which check-package.ps1 compares with the file in the package. The libraries table, the credit lines and the
+  paragraphs about the Rust Standard Library are written by hand and have to be checked again for every PDFium build.
+-->
 
 | | |
 |---|---|
 | What | [PDFium](https://pdfium.googlesource.com/pdfium/), the PDF renderer inside Chromium, as prebuilt `pdfium.dll` files for **win-x64, win-x86 and win-arm64** |
-| Package | [`bblanchon.PDFium.Win32`](https://www.nuget.org/packages/bblanchon.PDFium.Win32) **160.0.8165** (PDFium from Chromium build 8165, built by [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) without V8 and without XFA) |
+| Package | [`bblanchon.PDFium.Win32`](https://www.nuget.org/packages/bblanchon.PDFium.Win32) **162.0.8244** (PDFium from Chromium build 8244, built by [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) without V8 and without XFA) |
 | PDFium licence | BSD-3-Clause, with parts under Apache-2.0 (both texts are in PDFium's licence file) |
 | Packaging licence | MIT (the pdfium-binaries build scripts); the NuGet package declares Apache-2.0 |
-| How PDFStream.NET uses it | Through PDFStream.NET's own P/Invoke declarations (`src/PDFStream.NET/Engine/PdfiumNative.cs`), written from PDFium's public header `fpdfview.h`. No third-party .NET binding is used. |
+| How PDFStream.NET uses it | Through PDFStream.NET's own P/Invoke declarations (`src/PDFStream.NET/Engine/PdfiumNative.cs`), written from PDFium's public headers. No third-party .NET binding is used. |
 
 The NuGet package itself contains no licence files. The texts below come from the release archives of
-the same build (release `chromium/8165` of bblanchon/pdfium-binaries), whose `LICENSE` says: "This
+the same build (release `chromium/8244` of bblanchon/pdfium-binaries), whose `LICENSE` says: "This
 package also includes third-party software. See the licenses/ directory for their respective licenses."
 
-What was checked, on 2026-11-20, for all three archives (`pdfium-win-x64.tgz`, `pdfium-win-x86.tgz` and
-`pdfium-win-arm64.tgz`): each archive matches the SHA-256 digest published on the release; the
-`bin/pdfium.dll` in each archive is byte for byte the `pdfium.dll` that the NuGet package ships for that
-architecture; the `LICENSE` file and the 18 files in `licenses/` are identical in all three archives;
-`VERSION` is the same (160.0.8165.0); and the build settings file `args.gn` differs only in
-`target_cpu`. So the licence texts below apply to all three binaries.
+What was checked, on 2026-12-29 with `tools/check-pdfium-release.ps1`, for all three archives
+(`pdfium-win-x64.tgz`, `pdfium-win-x86.tgz` and `pdfium-win-arm64.tgz`): each archive matches the SHA-256
+digest published on the release; the `bin/pdfium.dll` in each archive is byte for byte the `pdfium.dll` that
+the NuGet package ships for that architecture; the `LICENSE` file and the 20 files in `licenses/` are
+identical in all three archives; `VERSION` is the same (162.0.8244.0); and the build settings file
+`args.gn` differs only in `target_cpu`. So the licence texts below, and the one in the separate file
+`THIRD-PARTY-NOTICES-rust-library.html`, apply to all three binaries.
 
 ### Why this package and not a .NET binding
 
 | Candidate | Version checked | Licence | Decision |
 |---|---|---|---|
-| `bblanchon.PDFium.Win32` + PDFStream.NET's own P/Invoke | 160.0.8165 | Apache-2.0 (package), MIT (scripts), BSD-3-Clause/Apache-2.0 (PDFium) | **Chosen.** Ships win-x64, win-x86 and win-arm64 binaries; all three export `FPDF_RenderPage`, the render-to-device-context function printing needs. Only Windows binaries, no extra dependencies. |
+| `bblanchon.PDFium.Win32` + PDFStream.NET's own P/Invoke | 162.0.8244 | Apache-2.0 (package), MIT (scripts), BSD-3-Clause/Apache-2.0 (PDFium) | **Chosen.** Ships win-x64, win-x86 and win-arm64 binaries; all three export `FPDF_RenderPage`, the render-to-device-context function printing needs. Only Windows binaries, no extra dependencies. |
 | `PDFiumCore` | 157.0.8100 | Apache-2.0 | Rejected. Its generated binding has no `FPDF_RenderPage` (device context) entry point, only bitmap rendering. It also pulls in the Linux and macOS PDFium packages and has no net10.0 build. |
 | `Nong.PDFiumCore` (fork of PDFiumCore) | 152.0.7947.1 | Apache-2.0 declared in the package; the repository licence file could not be read (the gitcode page returned HTML) | Rejected. Same generated binding, so also no `FPDF_RenderPage`; single-maintainer fork on an older PDFium build. |
 
 ### Libraries compiled into pdfium.dll
 
+This table follows the licence files in the release archive. The build scripts of pdfium-binaries put one there for
+each third-party library that the build files of `pdfium.dll` name, apart from a few such as build and test tools.
+
 | Component | Licence, as stated in its licence file |
 |---|---|
 | Abseil | Apache-2.0 |
 | Anti-Grain Geometry 2.3 | AGG licence: copy, use, modify, sell and distribute, provided the copyright notice appears in all copies |
+| Brotli | MIT |
 | Dragonbox | Apache-2.0 with LLVM Exceptions, or Boost Software License 1.0 |
 | fast_float | MIT |
 | FreeType | FreeType Project License (FTL) |
@@ -47,9 +63,10 @@ architecture; the `LICENSE` file and the 18 files in `licenses/` are identical i
 | ICU | Unicode License v3 |
 | Little CMS | MIT |
 | libjpeg-turbo | IJG License and BSD-3-Clause (its SIMD code is zlib-licensed, subsumed by the IJG License) |
-| libpng | PNG Reference Library License version 2 |
+| libyuv | BSD-3-Clause |
 | LLVM libc | Apache-2.0 with LLVM Exceptions |
 | OpenJPEG | BSD-2-Clause |
+| Rust Standard Library | Apache-2.0 or MIT, except where its licence file says otherwise |
 | simdutf | MIT |
 | zlib | zlib licence |
 
@@ -60,6 +77,34 @@ Credits these licences ask for in the documentation:
 
 ICU's licence file also quotes GPL text for its autoconf build macros (`aclocal.m4`, under the
 Autoconf exception). Those are build scripts; they are not compiled into `pdfium.dll`.
+
+The Rust Standard Library's licence file is an HTML page of about 2.6 MB, kept whole in the separate file
+[THIRD-PARTY-NOTICES-rust-library.html](THIRD-PARTY-NOTICES-rust-library.html). It covers the library's own source
+code and "the third-party dependencies used when building the Rust Standard Library", including some for systems other
+than Windows. All but three of its entries are under MIT, Apache-2.0, BSD or similar licences, or offer one of those
+as a choice. The three are `rug` 1.30.0 and `gmp-mpfr-sys` 1.7.1, under LGPL-3.0+, and `fortanix-sgx-abi` 0.6.1, under
+MPL-2.0.
+
+The Rust source shows where those three are used. The page does not name its Rust version, but `revinfo.json` in the
+release archives names the Rust toolchain of the build after commit `b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995` of
+[rust-lang/rust](https://github.com/rust-lang/rust), and the lock files at that commit have the same versions of the
+three as the page. On 2026-12-29 every `Cargo.toml` and `Cargo.lock` under `library/` at that commit, including those of
+its submodule `library/backtrace`, was searched for the three names:
+
+- `fortanix-sgx-abi` is a dependency of the standard library for one target only. `library/std/Cargo.toml` lists it
+  under `[target.x86_64-fortanix-unknown-sgx.dependencies]`, which is not a Windows target.
+- `rug` and `gmp-mpfr-sys` are named only in the separate workspace `library/compiler-builtins`. Its `Cargo.toml` and
+  `Cargo.lock` declare them for the whole workspace, and two of its packages can use them: `libm-test/Cargo.toml` (the
+  tests of the mathematics library `libm`) names both, and `crates/util/Cargo.toml` (a command-line helper) names
+  `rug`. There they are optional dependencies behind the feature `build-mpfr`, which is on by default in those two
+  packages.
+- `library/Cargo.lock`, the lock file of the workspace that contains the standard library itself (`library/std`), lists
+  `fortanix-sgx-abi`, but not `rug`, `gmp-mpfr-sys`, `libm-test` or `util`.
+
+What is not known: the release archive does not say which parts of the Rust Standard Library, if any, are in
+`pdfium.dll`. A search of the three `pdfium.dll` files for texts that Rust code normally leaves in a program, such as
+`/rustc/`, `library\core\src` and `panicked at`, found none, which is an indication and not proof, because a program can
+be built without such texts.
 
 ## .NET package dependencies
 
@@ -76,8 +121,9 @@ Every application built with PDFStream.NET ships `pdfium.dll` next to its progra
 dependency puts it there), and so redistributes PDFium and the libraries compiled into it. Their licences
 (BSD-3-Clause, Apache-2.0 and the others listed above) require that whoever receives the binary also receives
 their notices. **Any application that redistributes pdfium.dll must carry the PDFium section of these notices**:
-the "PDF engine: PDFium" section above and the licence texts below from "pdfium-binaries packaging" to "zlib".
-Shipping this whole file with your program is the simplest way to do that.
+the "PDF engine: PDFium" section above, the licence texts below from "pdfium-binaries packaging" to "zlib", and the
+separate file `THIRD-PARTY-NOTICES-rust-library.html`, which holds one of those texts. Shipping this whole file and that
+one with your program is the simplest way to do that. Both are in the root of the PDFStream.NET NuGet package.
 
 ## The test-print sample exe
 
@@ -89,7 +135,8 @@ see [LICENSE](LICENSE)) and `pdfium.dll` (the PDFium section above applies to it
 | The .NET runtime (package `Microsoft.NETCore.App.Runtime.win-x64`) | MIT | Copyright (c) .NET Foundation and Contributors; the licence text is below. The runtime's own third-party notices apply to this copy too: they are the `THIRD-PARTY-NOTICES.TXT` file in that package, also published at [github.com/dotnet/runtime](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT). |
 | System.Drawing.Common and Microsoft.Win32.SystemEvents | MIT | As listed above. |
 
-The sample's build and publish output put `LICENSE` and this file next to the exe.
+The sample's build and publish output put `LICENSE`, this file and `THIRD-PARTY-NOTICES-rust-library.html` next to the
+exe.
 
 ## Development only (not distributed)
 
@@ -104,7 +151,7 @@ these is part of the PDFStream.NET package.
 
 ### pdfium-binaries packaging (MIT)
 
-Source: `LICENSE` in the `chromium/8165` release archive.
+Source: `LICENSE` in the `chromium/8244` release archive.
 
 ```text
 Copyright 2014-2025 Benoit Blanchon
@@ -120,7 +167,7 @@ This package also includes third-party software. See the licenses/ directory for
 
 ### PDFium (BSD-3-Clause and Apache-2.0)
 
-Source: `licenses/pdfium.txt` in the `chromium/8165` release archive.
+Source: `licenses/pdfium.txt` in the `chromium/8244` release archive.
 
 ```text
 Copyright 2014 The PDFium Authors
@@ -357,7 +404,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Abseil (Apache-2.0)
 
-Source: `licenses/abseil.txt` in the `chromium/8165` release archive.
+Source: `licenses/abseil.txt` in the `chromium/8244` release archive.
 
 ```text
 
@@ -566,7 +613,7 @@ Source: `licenses/abseil.txt` in the `chromium/8165` release archive.
 
 ### Anti-Grain Geometry 2.3
 
-Source: `licenses/agg23.txt` in the `chromium/8165` release archive.
+Source: `licenses/agg23.txt` in the `chromium/8244` release archive.
 
 ```text
 //----------------------------------------------------------------------------
@@ -585,9 +632,35 @@ Source: `licenses/agg23.txt` in the `chromium/8165` release archive.
 //----------------------------------------------------------------------------
 ```
 
+### Brotli (MIT)
+
+Source: `licenses/brotli.txt` in the `chromium/8244` release archive.
+
+```text
+Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### Dragonbox (Apache-2.0 with LLVM Exceptions)
 
-Source: `licenses/dragonbox-Apache2-LLVM.txt` in the `chromium/8165` release archive.
+Source: `licenses/dragonbox-Apache2-LLVM.txt` in the `chromium/8244` release archive.
 
 ```text
                                  Apache License
@@ -812,7 +885,7 @@ Software.
 
 ### Dragonbox (Boost Software License 1.0)
 
-Source: `licenses/dragonbox-Boost.txt` in the `chromium/8165` release archive.
+Source: `licenses/dragonbox-Boost.txt` in the `chromium/8244` release archive.
 
 ```text
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -842,7 +915,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### fast_float (MIT)
 
-Source: `licenses/fast_float.txt` in the `chromium/8165` release archive.
+Source: `licenses/fast_float.txt` in the `chromium/8244` release archive.
 
 ```text
 MIT License
@@ -876,7 +949,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### FreeType (FreeType Project License)
 
-Source: `licenses/freetype.txt` in the `chromium/8165` release archive.
+Source: `licenses/freetype.txt` in the `chromium/8244` release archive.
 
 ```text
                     The FreeType Project LICENSE
@@ -1052,7 +1125,7 @@ Legal Terms
 
 ### HarfBuzz ("Old MIT")
 
-Source: `licenses/harfbuzz.txt` in the `chromium/8165` release archive.
+Source: `licenses/harfbuzz.txt` in the `chromium/8244` release archive.
 
 ```text
 HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
@@ -1101,7 +1174,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ### Highway (Apache-2.0)
 
-Source: `licenses/highway.txt` in the `chromium/8165` release archive.
+Source: `licenses/highway.txt` in the `chromium/8244` release archive.
 
 ```text
                                  Apache License
@@ -1309,7 +1382,7 @@ Source: `licenses/highway.txt` in the `chromium/8165` release archive.
 
 ### ICU (Unicode License v3)
 
-Source: `licenses/icu.txt` in the `chromium/8165` release archive.
+Source: `licenses/icu.txt` in the `chromium/8244` release archive.
 
 ```text
 UNICODE LICENSE V3
@@ -1884,7 +1957,7 @@ SOFTWARE.
 
 ### Little CMS (MIT)
 
-Source: `licenses/lcms.txt` in the `chromium/8165` release archive.
+Source: `licenses/lcms.txt` in the `chromium/8244` release archive.
 
 ```text
 //---------------------------------------------------------------------------------
@@ -1918,7 +1991,7 @@ Source: `licenses/lcms.txt` in the `chromium/8165` release archive.
 
 ### libjpeg-turbo (overview: IJG and BSD-3-Clause)
 
-Source: `licenses/libjpeg_turbo.md` in the `chromium/8165` release archive.
+Source: `licenses/libjpeg_turbo.md` in the `chromium/8244` release archive.
 
 ```text
 libjpeg-turbo Licenses
@@ -1927,7 +2000,7 @@ libjpeg-turbo Licenses
 libjpeg-turbo is covered by two compatible BSD-style open source licenses:
 
 - The IJG (Independent JPEG Group) License, which is listed in
-  [README.ijg](README.ijg)
+  [libjpeg_turbo.ijg](libjpeg_turbo.ijg)
 
   This license applies to the libjpeg API library and associated programs,
   including any code inherited from libjpeg and any modifications to that
@@ -2060,7 +2133,7 @@ that were granted to the IJG for code derived from their software.
 
 ### libjpeg-turbo (IJG License)
 
-Source: `licenses/libjpeg_turbo.ijg` in the `chromium/8165` release archive.
+Source: `licenses/libjpeg_turbo.ijg` in the `chromium/8244` release archive.
 
 ```text
 libjpeg-turbo note:  This file has been modified by The libjpeg-turbo Project
@@ -2325,9 +2398,45 @@ TO DO
 Please send bug reports, offers of help, etc. to jpeg-info@jpegclub.org.
 ```
 
+### libyuv (BSD-3-Clause)
+
+Source: `licenses/libyuv.txt` in the `chromium/8244` release archive.
+
+```text
+Copyright 2011 The LibYuv Project Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### OpenJPEG (BSD-2-Clause)
 
-Source: `licenses/libopenjpeg.txt` in the `chromium/8165` release archive.
+Source: `licenses/libopenjpeg.txt` in the `chromium/8244` release archive.
 
 ```text
 /*
@@ -2364,150 +2473,9 @@ Source: `licenses/libopenjpeg.txt` in the `chromium/8165` release archive.
  */
 ```
 
-### libpng (PNG Reference Library License version 2)
-
-Source: `licenses/libpng.txt` in the `chromium/8165` release archive.
-
-```text
-COPYRIGHT NOTICE, DISCLAIMER, and LICENSE
-=========================================
-
-PNG Reference Library License version 2
----------------------------------------
-
- * Copyright (c) 1995-2026 The PNG Reference Library Authors.
- * Copyright (c) 2018-2026 Cosmin Truta.
- * Copyright (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson.
- * Copyright (c) 1996-1997 Andreas Dilger.
- * Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.
-
-The software is supplied "as is", without warranty of any kind,
-express or implied, including, without limitation, the warranties
-of merchantability, fitness for a particular purpose, title, and
-non-infringement.  In no event shall the Copyright owners, or
-anyone distributing the software, be liable for any damages or
-other liability, whether in contract, tort or otherwise, arising
-from, out of, or in connection with the software, or the use or
-other dealings in the software, even if advised of the possibility
-of such damage.
-
-Permission is hereby granted to use, copy, modify, and distribute
-this software, or portions hereof, for any purpose, without fee,
-subject to the following restrictions:
-
- 1. The origin of this software must not be misrepresented; you
-    must not claim that you wrote the original software.  If you
-    use this software in a product, an acknowledgment in the product
-    documentation would be appreciated, but is not required.
-
- 2. Altered source versions must be plainly marked as such, and must
-    not be misrepresented as being the original software.
-
- 3. This Copyright notice may not be removed or altered from any
-    source or altered source distribution.
-
-
-PNG Reference Library License version 1 (for libpng 0.5 through 1.6.35)
------------------------------------------------------------------------
-
-libpng versions 1.0.7, July 1, 2000, through 1.6.35, July 15, 2018 are
-Copyright (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson, are
-derived from libpng-1.0.6, and are distributed according to the same
-disclaimer and license as libpng-1.0.6 with the following individuals
-added to the list of Contributing Authors:
-
-    Simon-Pierre Cadieux
-    Eric S. Raymond
-    Mans Rullgard
-    Cosmin Truta
-    Gilles Vollant
-    James Yu
-    Mandar Sahastrabuddhe
-    Google Inc.
-    Vadim Barkov
-
-and with the following additions to the disclaimer:
-
-    There is no warranty against interference with your enjoyment of
-    the library or against infringement.  There is no warranty that our
-    efforts or the library will fulfill any of your particular purposes
-    or needs.  This library is provided with all faults, and the entire
-    risk of satisfactory quality, performance, accuracy, and effort is
-    with the user.
-
-Some files in the "contrib" directory and some configure-generated
-files that are distributed with libpng have other copyright owners, and
-are released under other open source licenses.
-
-libpng versions 0.97, January 1998, through 1.0.6, March 20, 2000, are
-Copyright (c) 1998-2000 Glenn Randers-Pehrson, are derived from
-libpng-0.96, and are distributed according to the same disclaimer and
-license as libpng-0.96, with the following individuals added to the
-list of Contributing Authors:
-
-    Tom Lane
-    Glenn Randers-Pehrson
-    Willem van Schaik
-
-libpng versions 0.89, June 1996, through 0.96, May 1997, are
-Copyright (c) 1996-1997 Andreas Dilger, are derived from libpng-0.88,
-and are distributed according to the same disclaimer and license as
-libpng-0.88, with the following individuals added to the list of
-Contributing Authors:
-
-    John Bowler
-    Kevin Bracey
-    Sam Bushell
-    Magnus Holmgren
-    Greg Roelofs
-    Tom Tanner
-
-Some files in the "scripts" directory have other copyright owners,
-but are released under this license.
-
-libpng versions 0.5, May 1995, through 0.88, January 1996, are
-Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.
-
-For the purposes of this copyright and license, "Contributing Authors"
-is defined as the following set of individuals:
-
-    Andreas Dilger
-    Dave Martindale
-    Guy Eric Schalnat
-    Paul Schmidt
-    Tim Wegner
-
-The PNG Reference Library is supplied "AS IS".  The Contributing
-Authors and Group 42, Inc. disclaim all warranties, expressed or
-implied, including, without limitation, the warranties of
-merchantability and of fitness for any purpose.  The Contributing
-Authors and Group 42, Inc. assume no liability for direct, indirect,
-incidental, special, exemplary, or consequential damages, which may
-result from the use of the PNG Reference Library, even if advised of
-the possibility of such damage.
-
-Permission is hereby granted to use, copy, modify, and distribute this
-source code, or portions hereof, for any purpose, without fee, subject
-to the following restrictions:
-
- 1. The origin of this source code must not be misrepresented.
-
- 2. Altered versions must be plainly marked as such and must not
-    be misrepresented as being the original source.
-
- 3. This Copyright notice may not be removed or altered from any
-    source or altered source distribution.
-
-The Contributing Authors and Group 42, Inc. specifically permit,
-without fee, and encourage the use of this source code as a component
-to supporting the PNG file format in commercial products.  If you use
-this source code in a product, acknowledgment is not required but would
-be appreciated.
-```
-
 ### LLVM libc (Apache-2.0 with LLVM Exceptions)
 
-Source: `licenses/llvm-libc.txt` in the `chromium/8165` release archive.
+Source: `licenses/llvm-libc.txt` in the `chromium/8244` release archive.
 
 ```text
 ==============================================================================
@@ -2790,9 +2758,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 ```
 
+### Rust Standard Library (copyright notices, an HTML page)
+
+Source: `licenses/rust-library.html` in the `chromium/8244` release archive.
+
+The text is not in this file because of its size. It is in a separate file next to this one, an exact copy of the
+file in the release archive. The two belong together if that file has the size and the SHA-256 given here:
+
+- `THIRD-PARTY-NOTICES-rust-library.html`: 2611128 bytes, SHA-256 `b8fe688de5d7602fafd09febf2122445e26f96f21cd0f48cf6ca1112f7e241b0`
+
 ### simdutf (MIT)
 
-Source: `licenses/simdutf.txt` in the `chromium/8165` release archive.
+Source: `licenses/simdutf.txt` in the `chromium/8244` release archive.
 
 ```text
 Copyright 2021 The simdutf authors
@@ -2817,11 +2794,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### zlib (zlib licence)
 
-Source: `licenses/zlib.txt` in the `chromium/8165` release archive.
+Source: `licenses/zlib.txt` in the `chromium/8244` release archive.
 
 ```text
 /* zlib.h -- interface of the 'zlib' general purpose compression library
-  version 1.3.2.1, February xxth, 2026
+  version 1.4, November 4th, 2026
 
   Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
 

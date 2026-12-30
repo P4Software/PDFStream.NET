@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The texts of PrintResult.Message, in Spanish, for every Spanish culture (es-PA, es-MX, es-ES, ...). The
+  English texts are in Strings.resx, with the same names: change both files together. The tests compare them.
+  Names of things in Windows are the ones Microsoft uses in Spanish, not literal translations.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Ok" xml:space="preserve">
+    <value>El documento se imprimió. Todas las páginas solicitadas se enviaron a la impresora.</value>
+  </data>
+  <data name="FileNotFound" xml:space="preserve">
+    <value>No se pudo encontrar o leer el archivo PDF. Compruebe que la ruta del archivo es correcta y que esta cuenta tiene permiso para abrir el archivo.</value>
+  </data>
+  <data name="InvalidPdf" xml:space="preserve">
+    <value>El archivo no es un PDF válido, o está dañado y no se puede abrir. Compruebe que el archivo es un PDF completo e intente abrirlo en un visor de PDF.</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>El PDF está protegido con contraseña y no se indicó ninguna. Escriba la contraseña en las opciones de impresión e inténtelo de nuevo.</value>
+  </data>
+  <data name="PasswordInvalid" xml:space="preserve">
+    <value>La contraseña indicada para el PDF no es correcta. Compruebe la contraseña e inténtelo de nuevo.</value>
+  </data>
+  <data name="PrinterNotFound" xml:space="preserve">
+    <value>No hay ninguna impresora con ese nombre instalada en este equipo. Compruebe que el nombre de la impresora está escrito exactamente como aparece en Windows y que la impresora es visible para la cuenta que ejecuta este programa.</value>
+  </data>
+  <data name="PrinterUnavailable" xml:space="preserve">
+    <value>No se pudo abrir la impresora, o la impresora no acepta la configuración solicitada. Compruebe que la impresora está encendida y conectada y que el servicio "Cola de impresión" (Spooler) de Windows se está ejecutando; después, inténtelo de nuevo o elija otra configuración de impresión.</value>
+  </data>
+  <data name="InvalidPageRange" xml:space="preserve">
+    <value>El intervalo de páginas no es válido. Use números de página a partir de 1, separados por comas, y escriba los intervalos del número menor al mayor, por ejemplo 1-5, 8, 10-12.</value>
+  </data>
+  <data name="PageNotFound" xml:space="preserve">
+    <value>El intervalo de páginas incluye una página que no está en el PDF. Compruebe cuántas páginas tiene el documento y elija páginas que existan en él.</value>
+  </data>
+  <data name="InvalidOptions" xml:space="preserve">
+    <value>Las opciones de impresión no son válidas; por ejemplo, el nombre de la impresora está vacío o el número de copias es menor que 1. Compruebe las opciones de impresión e inténtelo de nuevo.</value>
+  </data>
+  <data name="UnknownPaperSource" xml:space="preserve">
+    <value>El origen del papel "{0}" no está disponible en esta impresora. Los orígenes del papel disponibles son: {1}. Use uno de estos nombres exactamente como aparece, o deje vacío el origen del papel para usar la bandeja predeterminada de la impresora.</value>
+    <comment>{0} = the paper source asked for; {1} = the names the printer reports, separated by commas</comment>
+  </data>
+  <data name="UnknownPaperSourceNoneAvailable" xml:space="preserve">
+    <value>El origen del papel "{0}" no está disponible porque esta impresora no indica ningún origen del papel que se pueda elegir. Deje vacío el origen del papel para usar la bandeja predeterminada de la impresora.</value>
+    <comment>{0} = the paper source asked for</comment>
+  </data>
+  <data name="InvalidOutputFile" xml:space="preserve">
+    <value>No se puede usar el archivo de salida "{0}". Compruebe que la ruta es un nombre de archivo (no una carpeta) y que la carpeta en la que está ya existe.</value>
+    <comment>{0} = the output file path the caller gave</comment>
+  </data>
+  <data name="PrinterPaused" xml:space="preserve">
+    <value>La impresora "{0}" está en pausa en Windows, por lo que el documento no se envió. Abra la cola de la impresora (Configuración, Impresoras y escáneres), desactive "Pausar impresión" en el menú Impresora o elija Reanudar, y vuelva a imprimir.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterWorkOffline" xml:space="preserve">
+    <value>La impresora "{0}" tiene activada la opción "Usar impresora sin conexión" en Windows, por lo que el documento no se envió. Abra la cola de la impresora, desactive "Usar impresora sin conexión" en el menú Impresora y vuelva a imprimir.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterNotAvailable" xml:space="preserve">
+    <value>La impresora "{0}" no está disponible en este momento, por lo que el documento no se envió. Compruebe que la impresora está encendida y conectada y vuelva a imprimir.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterPendingDeletion" xml:space="preserve">
+    <value>La impresora "{0}" se está quitando de Windows y ya no acepta documentos, por lo que el documento no se envió. Elija otra impresora, o agregue de nuevo esta impresora, y vuelva a imprimir.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterCannotBeOpened" xml:space="preserve">
+    <value>Windows no pudo abrir la impresora "{0}", por lo que el documento no se envió. Compruebe que el servicio "Cola de impresión" (Spooler) de Windows se está ejecutando y que la cuenta que ejecuta este programa tiene permiso para usar esta impresora, y vuelva a imprimir.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="SpoolerNotRunning" xml:space="preserve">
+    <value>El servicio "Cola de impresión" (Spooler) de Windows no se está ejecutando, por lo que no se puede usar ninguna impresora y el documento no se envió. Inicie ese servicio (en Servicios, o pídaselo a la persona que se encarga de este equipo) y vuelva a imprimir.</value>
+    <comment>Spanish Windows lists the service as "Cola de impresión" in Services: confirmed by the owner on 2026-12-29. Some translated Microsoft pages use another name; do not change it to that. Spooler is its name on every Windows</comment>
+  </data>
+  <data name="Cancelled" xml:space="preserve">
+    <value>La impresión se canceló antes de terminar, por lo que es posible que algunas páginas no se hayan impreso. Inicie de nuevo el trabajo si el documento todavía es necesario.</value>
+  </data>
+  <data name="UnknownError" xml:space="preserve">
+    <value>La impresión falló por un motivo inesperado. Inténtelo de nuevo y, si sigue ocurriendo, póngase en contacto con la persona que se encarga de este programa.</value>
+  </data>
+  <data name="PageFailed" xml:space="preserve">
+    <value>No se pudo dibujar la página {0} del PDF, por lo que la impresión se detuvo y es posible que el trabajo sin terminar se haya retirado de la cola de impresión. Compruebe si en la cola de impresión queda un trabajo de este documento y elimínelo; después, abra el PDF en un visor de PDF para comprobar que la página no está dañada e imprima el documento de nuevo.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="PageTooLarge" xml:space="preserve">
+    <value>No se pudo imprimir la página {0}: había que enviarla a la impresora como imagen, y no había memoria suficiente para crearla. La impresión se detuvo y es posible que el trabajo sin terminar se haya retirado de la cola de impresión, así que compruebe si en ella queda un trabajo de este documento y elimínelo. Después reinicie este programa, o divida el documento en partes más pequeñas, e imprima de nuevo.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="PageSharesContent" xml:space="preserve">
+    <value>No se imprimió la página {0}: comparte su contenido con otra página del PDF, por lo que los valores de los campos de formulario podrían haberse impreso mal en ella: los de la otra página, o los suyos más de una vez. La impresión se detuvo y es posible que el trabajo sin terminar se haya retirado de la cola de impresión, así que compruebe si en ella queda un trabajo de este documento y elimínelo. Después, imprima las páginas de una en una, cada una como un trabajo de impresión independiente, o use un programa de PDF para acoplar los campos de formulario (convertirlos en parte de las páginas) e imprima el PDF que guarde.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="LimitExceeded" xml:space="preserve">
+    <value>El documento no se imprimió porque es más grande, o tiene más páginas, de lo permitido. Elija un documento más pequeño, menos páginas o menos copias, o pida a la persona que se encarga de este programa que aumente el límite.</value>
+  </data>
+  <data name="PdfTooLarge" xml:space="preserve">
+    <value>El PDF ocupa más de {0}, el tamaño máximo que admite este programa, por lo que no se imprimió. Reduzca el tamaño del PDF o divídalo en partes más pequeñas, o pida a la persona que se encarga de este programa que aumente el límite, y vuelva a imprimir.</value>
+    <comment>{0} = the limit with its unit, for example 20 MB, 500 KB or 900 bytes; the same in both languages</comment>
+  </data>
+  <data name="PdfTooLargeToOpen" xml:space="preserve">
+    <value>El PDF es demasiado grande para abrirlo, por lo que no se imprimió: solo se puede imprimir un PDF de menos de 2 GB. Reduzca el tamaño del PDF o divídalo en partes más pequeñas, y vuelva a imprimir.</value>
+  </data>
+  <data name="TooManyPages" xml:space="preserve">
+    <value>Este trabajo tiene {0} páginas, contando todas las copias, y este programa permite como máximo {1} por trabajo, por lo que no se imprimió nada. Imprima menos páginas o menos copias, o pida a la persona que se encarga de este programa que aumente el límite, y vuelva a imprimir.</value>
+    <comment>{0} = the pages of the job, every copy counted; {1} = the most pages the program allows</comment>
+  </data>
+  <data name="InvalidWorkerOptions" xml:space="preserve">
+    <value>La configuración del proceso de impresión independiente no es válida, por lo que no se imprimió nada. El límite de tiempo debe ser 0 (sin límite) o mayor, el límite de memoria debe ser 0 (sin límite) o al menos {0}, y la ruta del programa auxiliar de impresión no puede estar vacía. Corrija esta configuración y vuelva a imprimir.</value>
+    <comment>{0} = the lowest memory limit with its unit, for example 128 MB; the same in both languages</comment>
+  </data>
+  <data name="WorkerUnavailable" xml:space="preserve">
+    <value>El proceso independiente que imprime el documento no se pudo iniciar o no respondió, por lo que no se imprimió nada. Inténtelo de nuevo y, si sigue ocurriendo, póngase en contacto con la persona que se encarga de este programa.</value>
+  </data>
+  <data name="WorkerNotSetUp" xml:space="preserve">
+    <value>Este programa no está preparado para imprimir en un proceso independiente, por lo que no se imprimió nada. Póngase en contacto con la persona que se encarga de este programa: debe llamar a PdfPrintWorker.TryRun antes que nada al iniciarse o, si se ejecuta dentro de otro programa como IIS, indicar un programa auxiliar de impresión en PrintWorkerOptions.ExecutablePath.</value>
+  </data>
+  <data name="WorkerProgramNotFound" xml:space="preserve">
+    <value>No se encontró el programa auxiliar que imprime el documento, por lo que no se imprimió nada. Póngase en contacto con la persona que se encarga de este programa: PrintWorkerOptions.ExecutablePath debe ser la ruta de un archivo .exe que exista y que esta cuenta tenga permiso para ejecutar.</value>
+  </data>
+  <data name="WorkerImpersonation" xml:space="preserve">
+    <value>No se imprimió nada, porque este programa estaba actuando como otro usuario y un proceso de impresión independiente imprimiría con una cuenta distinta. Póngase en contacto con la persona que se encarga de este programa: debe iniciar la impresión sin suplantar a un usuario, o imprimir sin un proceso independiente.</value>
+  </data>
+  <data name="WorkerVersionMismatch" xml:space="preserve">
+    <value>El programa auxiliar que imprime el documento no es compatible con este programa, por lo que no se imprimió nada. Póngase en contacto con la persona que se encarga de este programa: ambos deben estar compilados con la misma versión de PDFStream.NET.</value>
+  </data>
+  <data name="WorkerFailed" xml:space="preserve">
+    <value>El proceso independiente que imprimía el documento se detuvo de forma inesperada, lo que puede ocurrir con un PDF dañado. Es posible que algunas páginas ya hayan llegado a la impresora, así que compruebe la cola de impresión y la impresora antes de volver a imprimir. Abra el documento en un visor de PDF para comprobar que no está dañado, y póngase en contacto con la persona que se encarga de este programa si vuelve a ocurrir.</value>
+  </data>
+  <data name="TimedOut" xml:space="preserve">
+    <value>La impresión tardó más de lo que permite este programa, por lo que se detuvo. Es posible que algunas páginas ya hayan llegado a la impresora, así que compruebe la cola de impresión y la impresora antes de volver a imprimir. Elija menos páginas cada vez si el documento es grande, o pida a la persona que se encarga de este programa que aumente el límite de tiempo.</value>
+  </data>
+  <data name="CancelledWorkerEnded" xml:space="preserve">
+    <value>La impresión se canceló y hubo que detenerla en mitad de una página. Es posible que algunas páginas ya hayan llegado a la impresora, así que compruebe la cola de impresión y la impresora antes de volver a imprimir. Inicie de nuevo el trabajo si el documento todavía es necesario.</value>
+  </data>
+</root>

@@ -27,6 +27,7 @@ public sealed class MemoryMeasurementCollection
 /// 290 MB more than without the copies. Printing 500 of them in a 32-bit process did not finish: the test
 /// process ended with exit code 0x4000001F and no test result (most likely PDFium running out of address
 /// space), and in another run the print failed part way with a misleading "page could not be drawn" message.
+/// These figures were measured with PDFium 160.0.8165.
 /// </summary>
 /// <remarks>
 /// The numbers are the private memory of the test process (managed and native), read after a full garbage
@@ -45,9 +46,16 @@ public sealed class FormMemoryTests
     /// <summary>
     /// The most the private memory may grow, in megabytes, while 40 pages sharing 8 MB of images are drawn. Drawing
     /// them without any copy grew it by about 6 to 8 MB; one copy of the shared images adds about 8 MB more.
-    /// Copying page by page grew it by about 300 MB, far over this ceiling.
+    /// Copying page by page grew it by about 300 MB, far over this ceiling. (Measured with PDFium 160.0.8165; with
+    /// 162.0.8244 drawing them with the copies grew it by 6 to 9 MB.)
     /// </summary>
     private const long GrowthCeilingMegabytes = 64;
+
+    /// <summary>
+    /// What drawing pages with these images may add to the private memory besides the copies, in megabytes: a generous
+    /// allowance for the 6 to 8 MB it was measured to take (see <see cref="GrowthCeilingMegabytes"/>).
+    /// </summary>
+    private const long DrawingMegabytes = 16;
 
     private readonly ITestOutputHelper _output;
 
@@ -71,7 +79,8 @@ public sealed class FormMemoryTests
     {
         const int Pages = 40;
         byte[] pdf = SharedResourceFixtureFactory.Create(Pages, SharedImages, withFields, resources);
-        var engine = new PdfiumEngine();
+        int imports = 0;
+        var engine = new PdfiumEngine(flattenPage: null, CountingCopier(() => imports++));
 
         long before = PrivateMegabytes();
         Assert.Equal(PdfLoadStatus.Ok, engine.TryLoad(pdf, null, out IPdfDocument? document));
@@ -104,6 +113,64 @@ public sealed class FormMemoryTests
         _output.WriteLine($"{Pages} pages, {resources} resources, fields {withFields}, PDF {pdf.Length / (1024 * 1024)} MB: private memory {before} MB before loading, {loaded} MB loaded, {drawn} MB after drawing every page (+{drawn - loaded} MB), {closed} MB after closing; drawing took {stopwatch.ElapsedMilliseconds} ms");
         Assert.True(missing.Count == 0, "Not drawn: " + string.Join(", ", missing));
         Assert.True(drawn - loaded <= GrowthCeilingMegabytes, $"Drawing the pages grew the private memory by {drawn - loaded} MB, more than the {GrowthCeilingMegabytes} MB ceiling.");
+
+        // Every import call can clone all the images again, and pages with content of their own never need a second.
+        Assert.Equal(withFields ? 1 : 0, imports);
+    }
+
+    /// <summary>
+    /// What private copies cost, on record: form pages that share one content array and one dictionary with 8 MB of
+    /// images. Every page but the first needs an import call of its own, and every such call clones all eight images,
+    /// the seven the page does not draw included. The copy budget bounds what that costs whatever PDFium does: as many
+    /// calls are made as the budget holds PDFs of this size (eight), and the private memory grows by no more than the
+    /// budget plus what drawing costs anyway. The page after that is refused.
+    /// </summary>
+    /// <remarks>
+    /// What a clone costs depends on the PDFium build. That it can cost the full size was first seen with 160.0.8165,
+    /// when 40 pages were copied page by page (see the class summary); private copies did not exist then. Measured
+    /// later on x64 with plain PDFium calls, on a PDF built like this one without fields (eight pages, one call each):
+    /// with 160.0.8165 every call added about 7.7 MB, 61 MB in all; with 162.0.8244 only the first call added about 8 MB
+    /// and the other seven nothing. A copy of the document saved afterwards held 72 images with either build, eight for
+    /// the pages and eight for each call, so 162.0.8244 clones the image objects as well. It seems to read their data
+    /// into memory once and let the clones share it; that is concluded from the numbers, not read in PDFium's source. It
+    /// is why eight calls grow the memory by only about 9 MB in all here.
+    /// </remarks>
+    [Fact]
+    public void Private_copies_of_pages_that_share_their_content_array_stay_within_the_copy_budget()
+    {
+        const int Pages = 12;
+        byte[] pdf = SharedResourceFixtureFactory.Create(Pages, SharedImages, withFields: true, SharedResources.Indirect, sharedContentArray: true);
+        int allowed = (int)(PdfiumDocument.DefaultCopyBudgetBytes / pdf.Length);
+        int imports = 0;
+        var engine = new PdfiumEngine(flattenPage: null, CountingCopier(() => imports++));
+
+        Assert.Equal(PdfLoadStatus.Ok, engine.TryLoad(pdf, null, out IPdfDocument? document));
+        long loaded;
+        long drawn;
+        int pagesDrawn = 0;
+        using (document)
+        {
+            loaded = PrivateMegabytes();
+            Assert.Throws<PageContentChangedException>(() =>
+            {
+                for (int page = 0; page < Pages; page++)
+                {
+                    using Bitmap picture = document!.RenderToBitmap(page, Dpi, quarterTurns: 0);
+                    Assert.True(FullyDark(picture, SharedResourceFixtureFactory.FieldOn(page)), $"Page {page + 1} does not show its field.");
+                    pagesDrawn++;
+                }
+            });
+            drawn = PrivateMegabytes();
+        }
+
+        _output.WriteLine($"PDF {pdf.Length} bytes, {imports} import calls (the budget allows {allowed}), {pagesDrawn} pages drawn: private memory {loaded} MB loaded, {drawn} MB after drawing (+{drawn - loaded} MB)");
+        Assert.Equal(8, allowed);
+        Assert.Equal(allowed, imports);
+
+        // The first page is drawn from the first call's copies, every other one from a call of its own.
+        Assert.Equal(allowed, pagesDrawn);
+        long ceiling = (PdfiumDocument.DefaultCopyBudgetBytes / (1024 * 1024)) + DrawingMegabytes;
+        Assert.True(drawn - loaded <= ceiling, $"Drawing the pages grew the private memory by {drawn - loaded} MB, more than the {ceiling} MB ceiling.");
     }
 
     /// <summary>
@@ -117,7 +184,8 @@ public sealed class FormMemoryTests
     {
         const int Pages = 500;
         byte[] pdf = SharedResourceFixtureFactory.Create(Pages, SharedImages, withFields: true, SharedResources.Inherited);
-        var engine = new PdfiumEngine();
+        int imports = 0;
+        var engine = new PdfiumEngine(flattenPage: null, CountingCopier(() => imports++));
 
         long before = PrivateMegabytes();
         Assert.Equal(PdfLoadStatus.Ok, engine.TryLoad(pdf, null, out IPdfDocument? document));
@@ -145,7 +213,15 @@ public sealed class FormMemoryTests
         // Ok alone would also be the result of flattening every page into itself, which loses the inherited images:
         // every page must have printed from its copy.
         Assert.Equal(Enumerable.Range(0, Pages).Select(page => (page, PagePreparation.Copy, CopyRejection.None)), prepared);
+        Assert.Equal(1, imports);
     }
+
+    /// <summary>PDFium's page copy, which also calls <paramref name="counted"/> every time it is used.</summary>
+    private static PageCopier CountingCopier(Action counted) => (document, pageIndices, insertAt) =>
+    {
+        counted();
+        return PdfiumNative.FPDF_ImportPagesByIndex(document, document, pageIndices, (uint)pageIndices.Length, insertAt) != 0;
+    };
 
     /// <summary>Whether (nearly) the whole inner area of a rectangle of a fixture page is dark.</summary>
     private static bool FullyDark(Bitmap picture, PdfRect area)

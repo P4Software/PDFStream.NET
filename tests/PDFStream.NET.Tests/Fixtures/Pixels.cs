@@ -47,6 +47,31 @@ public static class Pixels
         return mask;
     }
 
+    /// <summary>The pixels as 0xRRGGBB, row by row, without their alpha.</summary>
+    public static int[] Read(Bitmap bitmap)
+    {
+        BitmapData data = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var pixels = new int[bitmap.Width * bitmap.Height];
+            for (int y = 0; y < bitmap.Height; y++)
+            {
+                Marshal.Copy(data.Scan0 + (y * data.Stride), pixels, y * bitmap.Width, bitmap.Width);
+            }
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                pixels[i] &= 0xFFFFFF;
+            }
+
+            return pixels;
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
+        }
+    }
+
     /// <summary>
     /// The smallest rectangle holding every dark pixel, or <see cref="Rectangle.Empty"/> when the
     /// bitmap has none. Its position shows where a page landed on the sheet; its shape shows whether

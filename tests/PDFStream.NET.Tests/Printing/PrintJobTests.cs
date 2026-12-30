@@ -105,6 +105,7 @@ public sealed class PrintJobTests
         Assert.Equal(PrintStatus.Cancelled, result.Status);
         Assert.Equal(Messages.Cancelled(), result.Message);
         Assert.Equal(2, result.PagesPrinted);
+        Assert.Null(result.Details);
         Assert.Equal(2, controller.Pages.Count);
         Assert.All(controller.Pages, sheet => Assert.True(Pixels.CountDark(sheet) > 0, "Every sent page must carry its drawing; no blank sheet may be started."));
         Assert.False(controller.EndedWithCancel);
@@ -160,8 +161,8 @@ public sealed class PrintJobTests
             [RenderKind.DeviceContext, RenderKind.Bitmap, RenderKind.DeviceContext, RenderKind.Bitmap],
             document.Calls.Select(call => call.Kind));
 
-        // Letter on a Letter sheet fills it, so the bitmap is asked for at the sheet's 100 dpi.
-        Assert.All(document.Calls.Where(call => call.Kind == RenderKind.Bitmap), call => Assert.Equal(100, call.Dpi));
+        // Letter on a Letter sheet fills it, so one picture of the whole page is asked for at the sheet's 100 dpi.
+        Assert.All(document.Calls.Where(call => call.Kind == RenderKind.Bitmap), call => Assert.Equal((new Size(850, 1100), new Rectangle(0, 0, 850, 1100)), (call.PagePixels, call.DestinationPixels)));
         Assert.All(controller.Pages, sheet => Assert.Equal(Color.Black.ToArgb(), sheet.GetPixel(sheet.Width / 2, sheet.Height / 2).ToArgb()));
     }
 
@@ -197,11 +198,12 @@ public sealed class PrintJobTests
 
         Assert.Equal(PrintStatus.PrinterUnavailable, result.Status);
         Assert.Equal(Messages.PrinterUnavailable(), result.Message);
+        Assert.Contains(nameof(InvalidPrinterException), result.Details);
         Assert.Equal(0, result.PagesPrinted);
         Assert.Equal(1, controller.StartPrintCalls);
     }
 
-    /// <summary>A print system error when the job opens (StartDoc failing) is PrinterUnavailable too.</summary>
+    /// <summary>A print system error when the job opens (StartDoc failing) is PrinterUnavailable too, with the Windows error code in the details.</summary>
     [Fact]
     public void Print_system_error_at_the_start_returns_PrinterUnavailable()
     {
@@ -210,6 +212,9 @@ public sealed class PrintJobTests
         PrintResult result = PrintJob.Run(FakePdfDocument.Letter(1), [0], TestPrinters.Settings(), "Refused", ScaleMode.FitToPage, CancellationToken.None, controller);
 
         Assert.Equal(PrintStatus.PrinterUnavailable, result.Status);
+        Assert.Equal(Messages.PrinterUnavailable(), result.Message);
+        Assert.Contains(nameof(Win32Exception), result.Details);
+        Assert.Contains("1801", result.Details);
         Assert.Equal(0, result.PagesPrinted);
     }
 
@@ -257,7 +262,7 @@ public sealed class PrintJobTests
         Assert.False(controller.EndedWithCancel);
     }
 
-    /// <summary>Any other exception from the print system becomes UnknownError, with its text for whoever looks after the program.</summary>
+    /// <summary>Any other exception from the print system becomes UnknownError, with its text in the details for whoever looks after the program.</summary>
     [Fact]
     public void Unexpected_print_system_exception_becomes_UnknownError_with_its_details()
     {
@@ -266,8 +271,9 @@ public sealed class PrintJobTests
         PrintResult result = PrintJob.Run(FakePdfDocument.Letter(1), [0], TestPrinters.Settings(), "Odd", ScaleMode.FitToPage, CancellationToken.None, controller);
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
-        Assert.StartsWith(Messages.UnknownError(), result.Message);
-        Assert.Contains("Spooler said no in an unexpected way.", result.Message);
+        Assert.Equal(Messages.UnknownError(), result.Message);
+        Assert.Contains(nameof(InvalidOperationException), result.Details);
+        Assert.Contains("Spooler said no in an unexpected way.", result.Details);
     }
 
     /// <summary>
@@ -286,9 +292,9 @@ public sealed class PrintJobTests
     }
 
     /// <summary>
-    /// A page that cannot be drawn either way stops the job with UnknownError naming the page. The job
-    /// is aborted so no half-drawn sheet is printed, and since an aborted job is withdrawn from the
-    /// queue, no pages are counted.
+    /// A page that cannot be drawn either way stops the job with UnknownError naming the page, and the
+    /// engine's exception is in the details. The job is aborted so no half-drawn sheet is printed, and since
+    /// an aborted job is withdrawn from the queue, no pages are counted.
     /// </summary>
     [Fact]
     public void Page_that_cannot_be_drawn_stops_the_job_with_a_message_naming_it()
@@ -303,19 +309,21 @@ public sealed class PrintJobTests
         PrintResult result = PrintJob.Run(document, [0, 1, 2, 3], TestPrinters.Settings(), "Damaged", ScaleMode.FitToPage, CancellationToken.None, controller);
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
-        Assert.Equal(Messages.PageFailed(3, "PDFium could not load page 3; the page may be damaged."), result.Message);
+        Assert.Equal(Messages.PageFailed(3), result.Message);
+        Assert.Contains(nameof(InvalidOperationException), result.Details);
+        Assert.Contains("PDFium could not load page 3; the page may be damaged.", result.Details);
         Assert.Equal(0, result.PagesPrinted);
         Assert.True(controller.EndedWithCancel);
     }
 
     /// <summary>
-    /// A page too large for the bitmap fallback ends as UnknownError with a plain message about the
-    /// page size, not a crash (the fallback may run out of memory, notably in 32-bit processes).
+    /// A page that has to be drawn as pictures when there is no memory for one ends as UnknownError with a plain message
+    /// about the memory, not a crash. The failure behind it is in the details.
     /// </summary>
     [Theory]
     [InlineData(typeof(OutOfMemoryException))]
     [InlineData(typeof(ArgumentException))]
-    public void Page_too_large_for_the_bitmap_fallback_returns_UnknownError_with_a_plain_message(Type failure)
+    public void No_memory_for_a_picture_of_a_page_returns_UnknownError_with_a_plain_message(Type failure)
     {
         var document = new FakePdfDocument(new SizeF(612, 792), new SizeF(14400, 14400))
         {
@@ -328,6 +336,8 @@ public sealed class PrintJobTests
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
         Assert.Equal(Messages.PageTooLarge(2), result.Message);
+        Assert.Contains(nameof(PagePainter.PageTooLargeException), result.Details);
+        Assert.Contains(failure.FullName!, result.Details);
         Assert.Equal(0, result.PagesPrinted);
         Assert.True(controller.EndedWithCancel);
     }
@@ -444,6 +454,8 @@ public sealed class PrintJobTests
         Assert.Equal(PrintStatus.UnknownError, noDocument.Status);
         Assert.Equal(PrintStatus.UnknownError, noPages.Status);
         Assert.Equal(PrintStatus.UnknownError, noSettings.Status);
+        Assert.Equal(Messages.UnknownError(), noDocument.Message);
+        Assert.Contains("without a document", noDocument.Details);
         Assert.Equal(0, controller.StartPrintCalls);
     }
 

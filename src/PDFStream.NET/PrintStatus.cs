@@ -41,4 +41,32 @@ public enum PrintStatus
 
     /// <summary>Something unexpected went wrong that none of the other values describes.</summary>
     UnknownError,
+
+    // New values go at the end: compiled programs contain the numbers of the existing ones.
+
+    /// <summary>
+    /// The job was refused before anything was sent to the printer, because it exceeds a limit set in the options
+    /// (<see cref="PrintOptions.MaxPdfBytes"/> or <see cref="PrintOptions.MaxPagesPerJob"/>) or because the PDF is
+    /// larger than the library can open at all (about 2 GB).
+    /// </summary>
+    LimitExceeded,
+
+    /// <summary>
+    /// The job was to be printed in a worker process (<see cref="PrintOptions.Worker"/>) and never reached one, so nothing
+    /// was printed: the program is not prepared for it, the worker program was not found or could not be started, or it
+    /// did not answer.
+    /// </summary>
+    WorkerUnavailable,
+
+    /// <summary>
+    /// The worker process got the job and ended, or answered wrongly, before it reported a result. A PDF that crashes the
+    /// PDF engine ends like this. Pages may already have reached the printer: check the print queue before printing again.
+    /// </summary>
+    WorkerFailed,
+
+    /// <summary>
+    /// The job took longer than <see cref="PrintWorkerOptions.Timeout"/>, and the worker process was ended. Pages may
+    /// already have reached the printer: check the print queue before printing again.
+    /// </summary>
+    TimedOut,
 }

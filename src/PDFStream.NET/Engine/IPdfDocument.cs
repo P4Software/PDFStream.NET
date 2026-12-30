@@ -1,4 +1,5 @@
 using System.Drawing;
+using PDFStream.NET.Diagnostics;
 
 namespace PDFStream.NET.Engine;
 
@@ -40,6 +41,15 @@ internal interface IPdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Gives the document the report of the job it is drawn for, through which it reports what happens to single pages
+    /// (see <see cref="IJobEvents"/>). Optional: a document that never gets one reports nothing. The default does nothing.
+    /// </summary>
+    /// <param name="report">The report of the job.</param>
+    void ReportTo(JobReport report)
+    {
+    }
+
+    /// <summary>
     /// Renders a page straight onto a Windows device context (for example a printer page),
     /// scaled to fill <paramref name="destinationPixels"/>. Vector content stays vector, which
     /// keeps print quality high and spool files small.
@@ -63,8 +73,11 @@ internal interface IPdfDocument : IDisposable
     /// this document, the rectangle has no area, or <paramref name="quarterTurns"/> is not 0 to 3.</exception>
     /// <exception cref="ArgumentException"><paramref name="hdc"/> is zero.</exception>
     /// <exception cref="InvalidOperationException">The engine could not load or draw the page,
-    /// for example because the device context refused the drawing calls. Callers that print can
-    /// fall back to <see cref="RenderToBitmap"/>.</exception>
+    /// for example because the device context refused the drawing calls or the memory it may need is not there (then it is a
+    /// <see cref="NoDrawingMemoryException"/>). Callers that print can fall back to <see cref="RenderRegion"/>.</exception>
+    /// <exception cref="PageContentChangedException">The page shares its content with another page and could show
+    /// that page's form field values, or its own more than once, so it was not drawn. A bitmap would show the same, so
+    /// callers must not fall back to one.</exception>
     void RenderToDeviceContext(int pageIndex, IntPtr hdc, Rectangle destinationPixels, bool forPrinting, int quarterTurns);
 
     /// <summary>
@@ -84,5 +97,28 @@ internal interface IPdfDocument : IDisposable
     /// <exception cref="ArgumentException">GDI+ cannot create a bitmap this large.</exception>
     /// <exception cref="OutOfMemoryException">There is not enough memory for the bitmap.</exception>
     /// <exception cref="InvalidOperationException">The engine could not load or draw the page.</exception>
+    /// <exception cref="PageContentChangedException">The page shares its content with another page and could show
+    /// that page's form field values, or its own more than once, so it was not drawn.</exception>
     Bitmap RenderToBitmap(int pageIndex, int dpi, int quarterTurns);
+
+    /// <summary>
+    /// Renders one rectangle of a page to a new bitmap on a white background, as for paper (form fields included, as
+    /// they print). The memory it needs depends on the rectangle, not on the page, so any part of a page of any size
+    /// can be drawn.
+    /// </summary>
+    /// <param name="pageIndex">Zero-based page index.</param>
+    /// <param name="pagePixels">The size the whole page would have in pixels, turned as
+    /// <paramref name="quarterTurns"/> says. The page is stretched to it, so the caller keeps the proportions.</param>
+    /// <param name="region">The part of that picture to render, in its pixels. What lies outside the page is white.</param>
+    /// <param name="quarterTurns">Extra clockwise rotation in quarter turns, 0 to 3, applied on top
+    /// of the page's own rotation (see <see cref="RenderToDeviceContext"/>).</param>
+    /// <returns>A 32-bit ARGB bitmap the size of <paramref name="region"/>, which the caller owns and must dispose.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not a page of
+    /// this document, the page size or the region has no area, or <paramref name="quarterTurns"/> is not 0 to 3.</exception>
+    /// <exception cref="ArgumentException">GDI+ cannot create a bitmap this large.</exception>
+    /// <exception cref="OutOfMemoryException">There is not enough memory for the bitmap.</exception>
+    /// <exception cref="InvalidOperationException">The engine could not load or draw the page.</exception>
+    /// <exception cref="PageContentChangedException">The page shares its content with another page and could show
+    /// that page's form field values, or its own more than once, so it was not drawn.</exception>
+    Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns);
 }

@@ -1,11 +1,29 @@
 using System.Runtime.InteropServices;
 
+// Where Windows may look for a native DLL this library imports. It is set for the whole assembly, so an import that says
+// nothing itself is restricted too; the imports of Windows' own DLLs replace it with System32. .NET always looks first in
+// the folders of the native files that the program's .deps.json lists. After that the search goes on to:
+//   AssemblyDirectory     the folder of PDFStream.NET.dll, which is the program's own unless it loads the library from
+//                         another one;
+//   ApplicationDirectory  the folder of the running .exe;
+//   UserDirectories       a folder the program itself added with SetDllDirectory or AddDllDirectory;
+//   System32              the Windows system folder, for the DLLs that pdfium.dll itself imports. On .NET 8 these values
+//                         also decide where those are looked for when pdfium.dll is found through AssemblyDirectory.
+//                         Only administrators can write there, and they can replace the program's files anyway.
+// The last three also switch off Windows' ordinary search order, which goes on to the current directory and PATH, where
+// others may be able to put a pdfium.dll. AssemblyDirectory alone does not do that on .NET 8. Never add
+// UseDllDirectoryForDependencies: Windows refuses it for a name without a path, and .NET then tries again with the
+// ordinary order. NativeImportTests checks all of this.
+[assembly: DefaultDllImportSearchPaths(
+    DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.UserDirectories
+    | DllImportSearchPath.System32)]
+
 namespace PDFStream.NET.Engine;
 
 /// <summary>
 /// P/Invoke declarations for the handful of PDFium functions PDFStream.NET uses, written from the
 /// public PDFium headers (<c>fpdfview.h</c>, <c>fpdf_formfill.h</c>, <c>fpdf_flatten.h</c>,
-/// <c>fpdf_annot.h</c>, <c>fpdf_transformpage.h</c> and <c>fpdf_ppo.h</c>, BSD-3-Clause) of the bundled build.
+/// <c>fpdf_annot.h</c>, <c>fpdf_edit.h</c>, <c>fpdf_transformpage.h</c> and <c>fpdf_ppo.h</c>, BSD-3-Clause) of the bundled build.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,16 +34,21 @@ namespace PDFStream.NET.Engine;
 /// Calling convention: <c>FPDF_CALLCONV</c> only becomes <c>__stdcall</c> when PDFium is built
 /// with <c>FPDFSDK_EXPORTS</c>, which the bundled build is not. Disassembly of the win-x86
 /// <c>pdfium.dll</c> confirms plain <c>ret</c> (caller clean-up) and undecorated export names,
-/// i.e. cdecl. Cdecl is therefore stated explicitly: the .NET default on x86 is stdcall, and a
+/// i.e. cdecl (last checked with PDFium 162.0.8244, for every function declared here). Cdecl is therefore stated explicitly: the .NET default on x86 is stdcall, and a
 /// mismatch would corrupt the stack on 32-bit processes only. On x64 and arm64 there is a single
 /// calling convention and the setting is ignored.
+/// </para>
+/// <para>
+/// The declarations are written by hand, so nothing notices when a native signature changes: the call would
+/// still be made, with the wrong arguments. Every PDFium update therefore starts by comparing the headers of the
+/// two builds for everything declared here; see "Updating PDFium" in CONTRIBUTING.md.
 /// </para>
 /// </remarks>
 internal static class PdfiumNative
 {
     /// <summary>
     /// Base name of the native library. The .NET host finds <c>runtimes/&lt;rid&gt;/native/pdfium.dll</c>
-    /// for the architecture of the running process.
+    /// for the architecture of the running process. The attribute at the top of this file says where else it may be.
     /// </summary>
     private const string Library = "pdfium";
 
@@ -57,6 +80,9 @@ internal static class PdfiumNative
 
     /// <summary>FLAT_PRINT: flatten the annotations as they print (only those with the Print flag).</summary>
     public const int FlattenForPrint = 1;
+
+    /// <summary>FPDF_PAGEOBJ_IMAGE (<c>fpdf_edit.h</c>).</summary>
+    public const int PageObjectImage = 3;
 
     /// <summary>FLATTEN_SUCCESS: annotations were flattened into the page content.</summary>
     public const int FlattenSuccess = 1;
@@ -116,7 +142,7 @@ internal static class PdfiumNative
     /// <remarks>
     /// <c>SetLastError</c> is on because on Windows PDFium reports why a load failed through the
     /// Win32 last-error value (<c>FPDF_GetLastError</c> is a direct jump to kernel32
-    /// <c>GetLastError</c> in this build). The runtime may overwrite that value between two
+    /// <c>GetLastError</c>, last checked with PDFium 162.0.8244). The runtime may overwrite that value between two
     /// P/Invoke calls, so it is captured right after this call and read with
     /// <see cref="Marshal.GetLastPInvokeError"/> instead of a second call into PDFium.
     /// The password is passed as UTF-8, which PDFium accepts and converts to Latin-1 itself for
@@ -227,6 +253,35 @@ internal static class PdfiumNative
     public static extern void FPDFPage_CloseAnnot(IntPtr annotation);
 
     /// <summary>
+    /// int FPDFPage_CountObjects(FPDF_PAGE page) (<c>fpdf_edit.h</c>): how many top-level page objects (text, paths,
+    /// images, form XObjects and so on) the content of the loaded page has. What is inside a form XObject is not
+    /// counted, and neither are annotations. The count is that of the content as it was when the page was loaded.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int FPDFPage_CountObjects(IntPtr page);
+
+    /// <summary>
+    /// FPDF_PAGEOBJECT FPDFPage_GetObject(FPDF_PAGE page, int index) (<c>fpdf_edit.h</c>): one of the objects
+    /// <see cref="FPDFPage_CountObjects"/> counts. The page owns it; it is not released.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr FPDFPage_GetObject(IntPtr page, int index);
+
+    /// <summary>
+    /// int FPDFPageObj_GetType(FPDF_PAGEOBJECT page_object) (<c>fpdf_edit.h</c>): what kind of object it is, for example
+    /// <see cref="PageObjectImage"/>.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetType(IntPtr pageObject);
+
+    /// <summary>
+    /// FPDF_BOOL FPDFPage_HasTransparency(FPDF_PAGE page) (<c>fpdf_edit.h</c>): despite its name, whether the page or a
+    /// form XObject in it sets a blend mode other than Normal and Multiply. It does not see image masks.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int FPDFPage_HasTransparency(IntPtr page);
+
+    /// <summary>
     /// FPDF_BOOL FPDF_GetPageBoundingBox(FPDF_PAGE page, FS_RECTF* rect): the page's visible box, the
     /// intersection of its MediaBox and CropBox, including boxes the page inherits from its parents.
     /// </summary>
@@ -256,13 +311,14 @@ internal static class PdfiumNative
     /// </summary>
     /// <remarks>
     /// PDFStream.NET passes the same document as both, to copy its pages with form fields to the end of its own
-    /// in-memory document, all in one call. Each copy gets the attributes its page inherits from the page tree
+    /// in-memory document, all in one call (and one page at a time for a page that shares its content array with others,
+    /// see <see cref="PdfiumDocument"/>). Each copy gets the attributes its page inherits from the page tree
     /// written onto itself, and the copies get their own copies of the objects the pages refer to (checked with the
     /// bundled build: a copy of a page that inherits its MediaBox, Resources and Rotate draws the same pixels as
     /// the page, and has a MediaBox of its own). One call keeps one map from original to copied objects, so an
-    /// object several of the pages share is copied once (measured with the bundled build on x64: drawing 40 form
-    /// pages that share 8 MB of images grew private memory by 14 to 17 MB, against about 290 MB with one call per
-    /// page).
+    /// object several of the pages share is copied once (measured on x64: drawing 40 form pages that share 8 MB of
+    /// images grew private memory by 6 to 9 MB with PDFium 162.0.8244, and by 14 to 17 MB with 160.0.8165, against
+    /// about 290 MB with one call per page, measured with 160.0.8165).
     /// <c>unsigned long</c> is 32 bits on Windows, for x86 and x64 alike.
     /// </remarks>
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
