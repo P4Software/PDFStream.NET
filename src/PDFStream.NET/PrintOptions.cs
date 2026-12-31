@@ -71,4 +71,60 @@ public sealed class PrintOptions
     /// </para>
     /// </remarks>
     public string? OutputFile { get; init; }
+
+    /// <summary>
+    /// The largest PDF the call accepts, in bytes. A larger one is refused with
+    /// <see cref="PrintStatus.LimitExceeded"/>. 0 (the default) means no limit; a negative number returns
+    /// <see cref="PrintStatus.InvalidOptions"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It protects memory: the whole PDF is held in memory while it prints. A PDF of exactly this size is accepted.
+    /// A file over the limit is not read. A stream that reports its length is refused before it is read; any other
+    /// stream is read until one byte more than the limit has arrived, and no further. For a stream only the
+    /// bytes from its current position count.
+    /// </para>
+    /// <para>
+    /// Whatever the limit, a file or stream of 2 GB or more cannot be opened, because it does not fit in one .NET
+    /// array (at most 2,147,483,591 bytes). It is refused with <see cref="PrintStatus.LimitExceeded"/> as well.
+    /// </para>
+    /// </remarks>
+    public long MaxPdfBytes { get; init; }
+
+    /// <summary>
+    /// The most pages one call may send to the printer, copies included. A job with more is refused with
+    /// <see cref="PrintStatus.LimitExceeded"/> before anything is printed. 0 (the default) means no limit; a
+    /// negative number returns <see cref="PrintStatus.InvalidOptions"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It protects paper and the print queue. The number compared with the limit is the pages of
+    /// <see cref="Pages"/> (every page of the PDF when that is empty; a page written twice counts twice) multiplied
+    /// by <see cref="Copies"/>. It counts pages, not sheets, so <see cref="Duplex"/> makes no difference. A job of
+    /// exactly this many pages is accepted.
+    /// </para>
+    /// <para>
+    /// The copies count whoever makes them. <see cref="PrintResult.PagesPrinted"/> is different: when the printer
+    /// driver makes the copies, each page is sent once and counted once, so it can be lower than the number compared
+    /// here. It is never higher.
+    /// </para>
+    /// </remarks>
+    public int MaxPagesPerJob { get; init; }
+
+    /// <summary>
+    /// Prints in a worker process: a process of its own that opens the PDF, prints it and ends. <see langword="null"/>
+    /// (the default) prints in the calling process.
+    /// </summary>
+    /// <remarks>
+    /// Use it for PDFs you do not trust. A PDF that crashes or hangs the PDF engine, or takes all its memory, then ends that
+    /// process and not your program. Starting a process makes each job take some tenths of a second longer. The program
+    /// has to be prepared for it; see <see cref="PrintWorkerOptions"/>.
+    /// </remarks>
+    public PrintWorkerOptions? Worker { get; init; }
+
+    /// <summary>
+    /// <see cref="OutputFile"/> as a full path, for a worker process, whose current folder is another one.
+    /// <see langword="null"/> means it is worked out from <see cref="OutputFile"/>, which every message names in any case.
+    /// </summary>
+    internal string? OutputFileFullPath { get; init; }
 }

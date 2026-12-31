@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Runtime.InteropServices;
+using PDFStream.NET.Diagnostics;
 using PDFStream.NET.Engine;
 
 namespace PDFStream.NET.Printing;
@@ -28,8 +29,10 @@ internal static class PrintJob
     /// <param name="token">Checked between pages. When it fires, the page being drawn is finished and the
     /// job ends there, so the pages counted as sent really print.</param>
     /// <param name="controller">Runs the job. <see langword="null"/> uses
-    /// <see cref="StandardPrintController"/>, which prints without a progress dialog. Tests pass a fake
-    /// that prints onto bitmaps.</param>
+    /// <see cref="StandardPrintController"/>, which prints without a progress dialog. A worker process passes
+    /// <see cref="ClaimingPrintController"/>, and tests a fake that prints onto bitmaps.</param>
+    /// <param name="report">The report of the job to fill in, or <see langword="null"/> when nobody listens to its
+    /// events.</param>
     /// <returns>
     /// <see cref="PrintStatus.Ok"/> only when every page was drawn and sent. Otherwise
     /// <see cref="PrintStatus.InvalidPageRange"/> (no pages), <see cref="PrintStatus.PageNotFound"/>,
@@ -53,13 +56,14 @@ internal static class PrintJob
         string documentName,
         ScaleMode scale,
         CancellationToken token,
-        PrintController? controller = null)
+        PrintController? controller = null,
+        JobReport? report = null)
     {
         if (doc is null || pages is null || settings is null)
         {
             // The library's own callers always pass these, so this is a bug inside the library:
             // reported like any other failure rather than thrown at the caller.
-            return PrintResult.Failure(PrintStatus.UnknownError, Messages.UnknownError("The print job was started without a document, a page list or printer settings."));
+            return PrintResult.Failure(PrintStatus.UnknownError, details: "The print job was started without a document, a page list or printer settings.");
         }
 
         PageFeeder? feeder = null;
@@ -89,25 +93,34 @@ internal static class PrintJob
             // Tell the document which pages this job draws, so that it prepares only those (for PDFium: looks for
             // form fields among them and copies the ones that have fields in one go). Nothing is read here yet.
             doc.PlanToDraw(pages);
+            if (report is not null)
+            {
+                doc.ReportTo(report);
+            }
 
             // Asking the driver for its maximum is slow on some printers, so only when it matters.
             short requestedCopies = settings.Copies;
             int driverMaximum = requestedCopies > 1 ? settings.MaximumCopies : 1;
             (int repetitions, short driverCopies) = PlanCopies(requestedCopies, driverMaximum);
+            if (report is not null)
+            {
+                report.CopiesMadeBy = MakerOf(repetitions, driverCopies);
+            }
+
             if (driverCopies != requestedCopies)
             {
                 copiesToRestore = requestedCopies;
                 settings.Copies = driverCopies;
             }
 
-            feeder = new PageFeeder(doc, pages, repetitions, scale, token);
+            feeder = new PageFeeder(doc, pages, repetitions, scale, token, report);
             using var document = new PrintDocument
             {
                 // PrinterSettings first: assigning it also adopts its page settings (colour, paper
                 // source) for the job.
                 PrinterSettings = settings,
-                DocumentName = string.IsNullOrWhiteSpace(documentName) ? DefaultDocumentName : documentName,
-                PrintController = controller ?? new StandardPrintController(),
+                DocumentName = NameInQueue(documentName),
+                PrintController = controller ?? DefaultController(),
             };
             document.PrintPage += feeder.PrintPage;
             document.Print();
@@ -115,7 +128,7 @@ internal static class PrintJob
         }
         catch (Exception ex)
         {
-            return feeder is null ? MapException(ex) : feeder.Failed(ex);
+            return feeder is null ? MapException(ex, report) : feeder.Failed(ex);
         }
         finally
         {
@@ -126,6 +139,12 @@ internal static class PrintJob
             }
         }
     }
+
+    /// <summary>The name a job has in the print queue when its options say this one.</summary>
+    internal static string NameInQueue(string? documentName) => string.IsNullOrWhiteSpace(documentName) ? DefaultDocumentName : documentName;
+
+    /// <summary>What runs a job unless something else is asked for: .NET's own controller without a progress dialog.</summary>
+    internal static PrintController DefaultController() => new StandardPrintController();
 
     /// <summary>
     /// Decides who makes the copies. The driver does when it says it can make that many; otherwise the
@@ -146,24 +165,33 @@ internal static class PrintJob
         return driverMaximum >= requestedCopies ? (1, requestedCopies) : (requestedCopies, (short)1);
     }
 
+    /// <summary>Who makes the copies under a plan from <see cref="PlanCopies"/>, for the report of the job.</summary>
+    internal static CopyMaker MakerOf(int repetitions, short driverCopies) =>
+        repetitions > 1 ? CopyMaker.Library : driverCopies > 1 ? CopyMaker.Driver : CopyMaker.None;
+
     /// <summary>
     /// Turns an exception from the print system into a result: the printer could not be opened or
     /// refused the job (<see cref="InvalidPrinterException"/>, or a Windows error such as a failing
     /// StartDoc, EndPage or EndDoc, which arrives as an <see cref="ExternalException"/>), or anything
     /// else. No pages are counted: a job the print system failed on is aborted or never finished, so
-    /// what was drawn before the failure is not known to print.
+    /// what was drawn before the failure is not known to print. The exception goes into the details,
+    /// and its type and error code into the report.
     /// </summary>
-    private static PrintResult MapException(Exception ex) => ex switch
+    private static PrintResult MapException(Exception ex, JobReport? report)
     {
-        InvalidPrinterException or ExternalException => PrintResult.Failure(PrintStatus.PrinterUnavailable),
-        _ => PrintResult.Failure(PrintStatus.UnknownError, Messages.UnknownError(ex.Message)),
-    };
+        report?.FailedWith(ex);
+        return ex switch
+        {
+            InvalidPrinterException or ExternalException => PrintResult.Failure(PrintStatus.PrinterUnavailable, details: TechnicalDetails.Of(ex)),
+            _ => PrintResult.Failure(PrintStatus.UnknownError, details: TechnicalDetails.Of(ex)),
+        };
+    }
 
     /// <summary>
     /// Feeds the pages to the print document one sheet at a time and remembers why the job stopped
     /// early, if it did. One instance serves one job.
     /// </summary>
-    private sealed class PageFeeder(IPdfDocument doc, IReadOnlyList<int> pages, int repetitions, ScaleMode scale, CancellationToken token)
+    private sealed class PageFeeder(IPdfDocument doc, IReadOnlyList<int> pages, int repetitions, ScaleMode scale, CancellationToken token, JobReport? report)
     {
         private readonly long _total = (long)pages.Count * repetitions;
         private long _next;
@@ -202,17 +230,24 @@ internal static class PrintJob
                     return;
                 }
 
-                int printerDpi = (int)Math.Round(Math.Max(graphics.DpiX, graphics.DpiY));
-                PagePainter.Paint(doc, pageIndex, graphics, printableArea, scale, printerDpi);
+                PagePainter.Paint(doc, pageIndex, graphics, printableArea, scale, report);
             }
-            catch (PagePainter.PageTooLargeException)
+            catch (PagePainter.PageTooLargeException ex)
             {
-                Abort(e, PrintResult.Failure(PrintStatus.UnknownError, Messages.PageTooLarge(pageIndex + 1)));
+                report?.FailedWith(ex, pageIndex + 1);
+                Abort(e, PrintResult.Failure(PrintStatus.UnknownError, Messages.PageTooLarge(pageIndex + 1), details: TechnicalDetails.Of(ex)));
+                return;
+            }
+            catch (PageContentChangedException ex)
+            {
+                report?.FailedWith(ex, pageIndex + 1);
+                Abort(e, PrintResult.Failure(PrintStatus.UnknownError, Messages.PageSharesContent(pageIndex + 1), details: TechnicalDetails.Of(ex)));
                 return;
             }
             catch (Exception ex)
             {
-                Abort(e, PrintResult.Failure(PrintStatus.UnknownError, Messages.PageFailed(pageIndex + 1, ex.Message)));
+                report?.FailedWith(ex, pageIndex + 1);
+                Abort(e, PrintResult.Failure(PrintStatus.UnknownError, Messages.PageFailed(pageIndex + 1), details: TechnicalDetails.Of(ex)));
                 return;
             }
 
@@ -258,7 +293,7 @@ internal static class PrintJob
         /// aborting wins over whatever was thrown while closing the aborted job. A cancellation does not:
         /// if closing the normally ended job fails, its pages may never print, so it is a failure.
         /// </summary>
-        public PrintResult Failed(Exception ex) => _aborted ?? MapException(ex);
+        public PrintResult Failed(Exception ex) => _aborted ?? MapException(ex, report);
 
         /// <summary>
         /// Stops the job because of a failure, or a cancellation before anything was drawn. The job is

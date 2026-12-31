@@ -1,3 +1,5 @@
+using PDFStream.NET.Diagnostics;
+
 namespace PDFStream.NET.Printing;
 
 /// <summary>
@@ -44,16 +46,22 @@ internal static class PrinterStatusCheck
     /// <param name="printerName">The printer name exactly as Windows lists it. Only called for a printer
     /// found in the installed list, so a queue that cannot be opened is a real problem with it.</param>
     /// <param name="message">The plain-language reason when the printer is refused; otherwise the standard Ok text.</param>
+    /// <param name="details">The failed Windows call and its error code when the queue could not be opened;
+    /// otherwise <see langword="null"/>. A blocking state such as "paused" is not an error and has none.</param>
+    /// <param name="report">The report of the job, or <see langword="null"/> when nobody listens to its events. A status
+    /// that could not be read is reported as an event too, although printing goes ahead.</param>
     /// <returns><see cref="PrintStatus.Ok"/>, or <see cref="PrintStatus.PrinterUnavailable"/> for a blocking
     /// state, a queue that cannot be opened, or a stopped Print Spooler.</returns>
-    internal static PrintStatus Check(IPrinterStatusProbe probe, string printerName, out string message)
+    internal static PrintStatus Check(IPrinterStatusProbe probe, string printerName, out string message, out string? details, JobReport? report = null)
     {
+        details = null;
         PrinterStatusReadOutcome outcome;
         uint status;
         uint attributes;
+        int errorCode;
         try
         {
-            outcome = probe.TryRead(printerName, out status, out attributes);
+            outcome = probe.TryRead(printerName, out status, out attributes, out errorCode);
         }
         catch (Exception)
         {
@@ -70,9 +78,25 @@ internal static class PrinterStatusCheck
             _ => null,
         };
 
+        if (outcome is PrinterStatusReadOutcome.SpoolerNotRunning or PrinterStatusReadOutcome.CannotOpen)
+        {
+            details = TechnicalDetails.OfWin32Error("OpenPrinter", errorCode);
+            report?.FailedWith(errorCode);
+        }
+
+        if (report is not null && outcome != PrinterStatusReadOutcome.Read)
+        {
+            string call = outcome == PrinterStatusReadOutcome.Unreadable ? "GetPrinter" : "OpenPrinter";
+            report.WindowsCallFailed(new WindowsCallFailure(call, errorCode));
+        }
+
         message = refusal ?? Messages.Ok();
         return refusal is null ? PrintStatus.Ok : PrintStatus.PrinterUnavailable;
     }
+
+    /// <summary>The same check, for a caller that does not need the technical cause of a refusal.</summary>
+    internal static PrintStatus Check(IPrinterStatusProbe probe, string printerName, out string message) =>
+        Check(probe, printerName, out message, out _);
 
     /// <summary>
     /// Returns the message for the first blocking state found, or <see langword="null"/> when none is

@@ -337,7 +337,7 @@ public sealed class PagePainterTests
         var document = new FakePdfDocument(LetterLandscape);
         using var sheet = new Sheet(425, 550, dpi);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, dpi);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         RenderCall call = Assert.Single(document.Calls);
         Assert.Equal(RenderKind.DeviceContext, call.Kind);
@@ -353,7 +353,7 @@ public sealed class PagePainterTests
         var document = new FakePdfDocument(LetterPortrait);
         using var sheet = new Sheet(1100, 850, 100);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         RenderCall call = Assert.Single(document.Calls);
         Assert.Equal(new Rectangle(0, 0, 1100, 850), call.DestinationPixels);
@@ -367,7 +367,7 @@ public sealed class PagePainterTests
         var document = new FakePdfDocument(A4Portrait);
         using var sheet = new Sheet(800, 1050, 100);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         RenderCall call = Assert.Single(document.Calls);
         Assert.Equal(0, call.QuarterTurns);
@@ -381,7 +381,7 @@ public sealed class PagePainterTests
         using FakePdfDocument document = LoadRecorded(FixtureFactory.CreatePdf(1));
         using var sheet = new Sheet(850, 1100, 100);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         Assert.All(document.Calls, call => Assert.Equal(RenderKind.DeviceContext, call.Kind));
         Assert.True(Pixels.CountDark(sheet.Bitmap) > 50, "Expected the page's text on the sheet.");
@@ -398,7 +398,7 @@ public sealed class PagePainterTests
         using FakePdfDocument document = LoadRecorded(FixtureFactory.CreatePdf(2, mixedSizes: true));
         using var sheet = new Sheet(850, 1100, 100);
 
-        PagePainter.Paint(document, 1, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 1, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         Rectangle ink = Pixels.InkBounds(sheet.Bitmap);
         Assert.False(ink.IsEmpty, "Expected the page's text on the sheet.");
@@ -417,7 +417,7 @@ public sealed class PagePainterTests
         using FakePdfDocument document = LoadRecorded(FixtureFactory.CreatePdf(1, rotation: 90));
         using var sheet = new Sheet(827, 1169, 100);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         Rectangle ink = Pixels.InkBounds(sheet.Bitmap);
         Assert.False(ink.IsEmpty, "Expected the page's text on the sheet.");
@@ -439,8 +439,8 @@ public sealed class PagePainterTests
         using var directSheet = new Sheet(850, 1100, 100);
         using var fallbackSheet = new Sheet(850, 1100, 100);
 
-        PagePainter.Paint(direct, 0, directSheet.Graphics, directSheet.PrintableArea, ScaleMode.FitToPage, 100);
-        PagePainter.Paint(refusing, 0, fallbackSheet.Graphics, fallbackSheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(direct, 0, directSheet.Graphics, directSheet.PrintableArea, ScaleMode.FitToPage);
+        PagePainter.Paint(refusing, 0, fallbackSheet.Graphics, fallbackSheet.PrintableArea, ScaleMode.FitToPage);
 
         Assert.Equal([RenderKind.DeviceContext, RenderKind.Bitmap], refusing.Calls.Select(call => call.Kind));
         Rectangle expected = Pixels.InkBounds(directSheet.Bitmap);
@@ -453,26 +453,28 @@ public sealed class PagePainterTests
     }
 
     /// <summary>
-    /// The fallback bitmap matches the printer resolution on paper, capped at 300 dpi to bound memory:
-    /// the dpi asked of the engine is relative to the page, so a page printed at half its size needs
-    /// half the dpi for the same dots on paper, and a page enlarged four times needs four times as many.
+    /// The pictures have the printer's resolution on paper, divided by the largest whole number that leaves at least
+    /// 300 dpi, whatever the size of the page: it is fitted to the same 2 x 2 inches each time.
     /// </summary>
     [Theory]
     [InlineData(600, 144f, 300)]
     [InlineData(200, 144f, 200)]
-    [InlineData(600, 288f, 150)]
-    [InlineData(600, 36f, 1200)]
-    [InlineData(100, 14400f, 1)]
-    public void Bitmap_fallback_matches_the_printer_resolution_capped_at_300_dpi(int printerDpi, float pagePoints, int expectedDpi)
+    [InlineData(600, 288f, 300)]
+    [InlineData(600, 36f, 300)]
+    [InlineData(720, 144f, 360)]
+    [InlineData(1200, 144f, 300)]
+    [InlineData(100, 14400f, 100)]
+    public void Bitmap_fallback_has_the_printer_resolution_divided_by_a_whole_number(int printerDpi, float pagePoints, int expectedDpi)
     {
-        // A 2 x 2 inch sheet keeps the sheet bitmap small even at 600 dpi.
+        // A 2 x 2 inch sheet keeps the sheet bitmap small even at 1200 dpi.
         var document = new FakePdfDocument(new SizeF(pagePoints, pagePoints)) { RefuseDeviceContext = true };
         using var sheet = new Sheet(200, 200, printerDpi);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, printerDpi);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         RenderCall bitmapCall = Assert.Single(document.Calls, call => call.Kind == RenderKind.Bitmap);
-        Assert.Equal(expectedDpi, bitmapCall.Dpi);
+        Assert.Equal(new Size(2 * expectedDpi, 2 * expectedDpi), bitmapCall.PagePixels);
+        Assert.Equal(new Rectangle(0, 0, 2 * expectedDpi, 2 * expectedDpi), bitmapCall.DestinationPixels);
         Assert.Equal(Color.Black.ToArgb(), sheet.Bitmap.GetPixel(sheet.Bitmap.Width / 2, sheet.Bitmap.Height / 2).ToArgb());
     }
 
@@ -483,19 +485,19 @@ public sealed class PagePainterTests
         var document = new FakePdfDocument(LetterLandscape) { RefuseDeviceContext = true };
         using var sheet = new Sheet(850, 1100, 100);
 
-        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100);
+        PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage);
 
         Assert.All(document.Calls, call => Assert.Equal(3, call.QuarterTurns));
     }
 
     /// <summary>
-    /// A page too large for a bitmap (the engine or GDI+ cannot allocate it) is reported as such, with
-    /// its page number, instead of surfacing as a raw out-of-memory or argument error.
+    /// Missing memory for a picture of a page (the engine or GDI+ cannot allocate it) is reported as such, with
+    /// the page number, instead of surfacing as a raw out-of-memory or argument error.
     /// </summary>
     [Theory]
     [InlineData(typeof(OutOfMemoryException))]
     [InlineData(typeof(ArgumentException))]
-    public void Bitmap_fallback_too_large_is_reported_as_PageTooLargeException(Type failure)
+    public void No_memory_for_a_picture_is_reported_as_PageTooLargeException(Type failure)
     {
         var document = new FakePdfDocument(LetterPortrait, LetterPortrait)
         {
@@ -505,7 +507,7 @@ public sealed class PagePainterTests
         using var sheet = new Sheet(850, 1100, 100);
 
         var thrown = Assert.Throws<PagePainter.PageTooLargeException>(
-            () => PagePainter.Paint(document, 1, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100));
+            () => PagePainter.Paint(document, 1, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage));
 
         Assert.Equal(1, thrown.PageIndex);
         Assert.IsType(failure, thrown.InnerException);
@@ -518,7 +520,7 @@ public sealed class PagePainterTests
         var document = new FakePdfDocument(new SizeF(0, 0));
         using var sheet = new Sheet(850, 1100, 100);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage, 100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PagePainter.Paint(document, 0, sheet.Graphics, sheet.PrintableArea, ScaleMode.FitToPage));
         Assert.Empty(document.Calls);
     }
 

@@ -1,8 +1,10 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using PDFStream.NET.Diagnostics;
 using PDFStream.NET.Engine;
 using PDFStream.NET.Printing;
+using PDFStream.NET.Tests.Diagnostics;
 using PDFStream.NET.Tests.Fixtures;
 using PDFStream.NET.Tests.Printing;
 using Xunit;
@@ -867,9 +869,9 @@ public sealed class FormFieldRenderingTests
     /// <summary>
     /// Two pages that share one content array and one resource dictionary each print only their own field, also
     /// when the first is drawn again after the second. Their copies, made in one go, share those objects too, and
-    /// flattening the first copy appends its fields to the shared array: without the comparison of the second
-    /// page, that page would print the first page's fields as well (with inherited resources, each copy has its
-    /// own dictionary, so the appended name finds nothing on the other page).
+    /// flattening the first copy appends its fields to the shared array: without the checks of the second copy, that
+    /// page would print the first page's fields as well (with inherited resources, each copy has its own dictionary,
+    /// so the appended name finds nothing on the other page). More in <see cref="SharedContentArrayTests"/>.
     /// </summary>
     [Theory]
     [InlineData(SharedResources.Inherited, RenderPath.Bitmap)]
@@ -888,73 +890,6 @@ public sealed class FormFieldRenderingTests
         using Bitmap firstAgain = Render(document, path, pageIndex: 0);
         AssertSharedResourcePage(firstAgain, 0);
         AssertSamePixels(first, firstAgain);
-    }
-
-    /// <summary>
-    /// KNOWN LIMITATION, pinned as it behaves today. This is a characterization test: it records documented
-    /// behaviour that a future fix is expected to change, so whoever fixes it must update this test AND the
-    /// limitation text in docs/usage.md, docs/troubleshooting.md, SECURITY.md, CHANGELOG.md and the design doc.
-    /// When four form pages share one indirect /Contents array and one indirect /Resources dictionary, the
-    /// copies share the cloned content array, and PDFium's flatten appends to that array in place. The pixel
-    /// comparison rejects the second page's copy (it shows the first page's field), but the fallback then flattens
-    /// the original page, whose content array is also shared, so the third page's original and copy differ as well
-    /// and it too goes in place and keeps the second page's drawing: later pages also print the fields of earlier
-    /// ones. The print still reports Ok and nothing throws. Nothing here depends on timing: the pages are drawn one
-    /// after the other and the ink is counted in fixed rectangles.
-    /// </summary>
-    [Theory]
-    [InlineData(RenderPath.Bitmap)]
-    [InlineData(RenderPath.DeviceContext)]
-    public void Known_limitation_pages_sharing_one_content_array_also_print_the_fields_of_earlier_pages(RenderPath path)
-    {
-        const int Pages = 4;
-        byte[] pdf = SharedResourceFixtureFactory.Create(Pages, images: 1, withFields: true, SharedResources.Indirect, sharedContentArray: true);
-        float height = SharedResourceFixtureFactory.PageHeightPoints;
-        var prepared = new List<(int Page, PagePreparation How, CopyRejection Why)>();
-
-        using IPdfDocument document = Load(pdf);
-        ((PdfiumDocument)document).PagePrepared = (page, how, why) => prepared.Add((page, how, why));
-
-        // Drawn in page order, as a print job does. The fields are 80 x 50 points at four different places, so the
-        // ink in page q's field rectangle on page p says whether page q's field was drawn on page p.
-        for (int page = 0; page < Pages; page++)
-        {
-            using Bitmap picture = Render(document, path, page);
-            AssertInked(picture, SharedResourceFixtureFactory.FieldOn(page).ToInnerPixels(Dpi, height), $"page {page + 1}'s own field");
-            for (int other = 0; other < Pages; other++)
-            {
-                if (other == page)
-                {
-                    continue;
-                }
-
-                Rectangle area = SharedResourceFixtureFactory.FieldOn(other).ToInnerPixels(Dpi, height);
-                int dark = Pixels.CountDarkIn(picture, area);
-                _output.WriteLine($"Page {page + 1}: {dark} dark pixels where page {other + 1}'s field lies ({area.Width * area.Height} in the rectangle)");
-
-                // Today: pages 1 and 2 are clean; page 3 also shows page 2's field; page 4 also shows pages 2 and 3.
-                bool leaks = page >= 2 && other >= 1 && other < page;
-                if (leaks)
-                {
-                    Assert.True(dark >= area.Width * area.Height * FullyInked, $"Documented limitation: page {page + 1} should also show page {other + 1}'s field, but only {dark} pixels are dark. If this was fixed, update this test and the docs.");
-                }
-                else
-                {
-                    Assert.True(dark == 0, $"Page {page + 1} has {dark} dark pixels where page {other + 1}'s field lies, which is not the documented behaviour.");
-                }
-            }
-        }
-
-        // The page itself was never given up: every page was flattened, none was drawn without its fields.
-        Assert.Equal(Pages, prepared.Count);
-        Assert.DoesNotContain(prepared, entry => entry.How == PagePreparation.DrawnAsItIs);
-
-        // And a whole print job over the same kind of PDF still ends with status Ok.
-        using IPdfDocument jobDocument = Load(pdf);
-        using var controller = new FakePrintController();
-        PrintResult result = PrintJob.Run(jobDocument, [0, 1, 2, 3], TestPrinters.Settings(), "Shared content array", ScaleMode.FitToPage, CancellationToken.None, controller);
-        Assert.True(result.Succeeded, result.Message);
-        Assert.Equal(Pages, result.PagesPrinted);
     }
 
     /// <summary>
@@ -1127,8 +1062,19 @@ public sealed class FormFieldRenderingTests
             }
 
             pdfium.PagePrepared = (page, how, why) => prepared.Add((page, how, why));
-            Render(document!, path).Dispose();
-            Render(document!, path).Dispose();
+            using var listener = new DiagnosticListener();
+            JobReport job = PdfStreamEventSource.Log.TryBeginJob(PdfInput.Bytes, null)!;
+            document!.ReportTo(job);
+            IReadOnlyList<RecordedEvent> events = listener.Record(() =>
+            {
+                Render(document, path).Dispose();
+                Render(document, path).Dispose();
+            });
+
+            // A listener hears the same, except that a page without fields is not worth an event.
+            Assert.Equal(
+                expectedHow == PagePreparation.NoFormFields ? [] : [(4, job.Job, 1, expectedHow.ToString(), expectedWhy.ToString())],
+                events.Select(e => (e.Id, (long)e["job"]!, (int)e["page"]!, (string)e["preparation"]!, (string)e["copyRejection"]!)));
         }
 
         _output.WriteLine($"{name}, {path}: {string.Join(", ", prepared)}");
@@ -1164,9 +1110,9 @@ public sealed class FormFieldRenderingTests
     }
 
     /// <summary>
-    /// The pages that share one content array: with inherited resources both print from their copies; with one
-    /// shared resource dictionary the second page's copy shows the first page's fields, so the comparison sends it
-    /// to the fallback, and that is what it reports.
+    /// The pages that share one content array: with one shared resource dictionary the second page's copy draws the
+    /// first page's fields too, and with inherited resources it would draw its own twice. Its object count shows both,
+    /// so that page prints from a private copy and reports why.
     /// </summary>
     [Theory]
     [InlineData(SharedResources.Inherited)]
@@ -1182,8 +1128,7 @@ public sealed class FormFieldRenderingTests
             Render(document, RenderPath.Bitmap, pageIndex: 1).Dispose();
         }
 
-        (PagePreparation, CopyRejection) second = resources == SharedResources.Indirect ? (PagePreparation.InPlace, CopyRejection.LooksDifferent) : (PagePreparation.Copy, CopyRejection.None);
-        Assert.Equal([(0, PagePreparation.Copy, CopyRejection.None), (1, second.Item1, second.Item2)], prepared);
+        Assert.Equal([(0, PagePreparation.Copy, CopyRejection.None), (1, PagePreparation.PrivateCopy, CopyRejection.ObjectCountDiffers)], prepared);
     }
 
     /// <summary>A page drawn outside the planned pages reports that it was not planned.</summary>

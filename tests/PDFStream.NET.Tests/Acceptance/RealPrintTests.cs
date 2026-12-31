@@ -1,9 +1,13 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using PDFStream.NET.Diagnostics;
 using PDFStream.NET.Engine;
 using PDFStream.NET.Printing;
 using PDFStream.NET.Tests.Fixtures;
+using PDFStream.NET.Tests.Printing;
 using Xunit;
 
 namespace PDFStream.NET.Tests.Acceptance;
@@ -39,9 +43,15 @@ public sealed class RealPrintTests : IDisposable
     /// How long to wait, after the print call returned, for the output file to be complete and unlocked. Usually it
     /// takes a second or two, but on a busy machine the driver once needed more than 30 seconds (a 32-bit run that
     /// took over two minutes in all), so the wait is generous; a printer that never finishes still fails the test,
-    /// with the state of its queue in the message.
+    /// with the state of the file and of the printer's queue in the message.
     /// </summary>
     private static readonly TimeSpan OutputFileTimeout = TimeSpan.FromSeconds(120);
+
+    /// <summary>
+    /// The longest one part of the failure message may take. The spooler is asked while something is wrong with a print,
+    /// so it may not answer, and the failure must be reported all the same.
+    /// </summary>
+    private static readonly TimeSpan DescribeTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// The resolution the produced pages are rendered at when counting ink. 40 dpi keeps a page small and
@@ -54,6 +64,16 @@ public sealed class RealPrintTests : IDisposable
     /// large text produces several hundred even at 40 dpi, so this is far from both extremes.
     /// </summary>
     private const int MinInkPixels = 50;
+
+    /// <summary>
+    /// The names of the JOB_STATUS_* bits, from the lowest bit up. <see cref="QueuedJobStatus"/> has only
+    /// those the library looks at, and a failure message needs the others too.
+    /// </summary>
+    private static readonly string[] JobStatusNames =
+    [
+        "Paused", "Error", "Deleting", "Spooling", "Printing", "Offline", "PaperOut", "Printed", "Deleted", "Blocked",
+        "UserIntervention", "Restart", "Complete", "Retained", "RenderingLocally",
+    ];
 
     private const string UserPassword = "open-sesame";
 
@@ -111,6 +131,37 @@ public sealed class RealPrintTests : IDisposable
 
         Assert.True(result.Succeeded, result.Message);
         AssertOutputPages(output, expectedPages: 5);
+    }
+
+    /// <summary>
+    /// Pages PDFium draws into a bitmap first (an image mask, a blend mode) come out whole and in the middle of the sheet
+    /// at actual size, both a small one and one of 200 x 200 inches. The small one used to leave the sheet blank, and the
+    /// large one used to fail.
+    /// </summary>
+    [Theory]
+    [InlineData(PlacedContent.Plain, 288, 216)]
+    [InlineData(PlacedContent.ImageMask, 288, 216)]
+    [InlineData(PlacedContent.ScreenBlend, 288, 216)]
+    [InlineData(PlacedContent.Plain, 14400, 14400)]
+    [InlineData(PlacedContent.ImageMask, 14400, 14400)]
+    [InlineData(PlacedContent.ScreenBlend, 14400, 14400)]
+    public void Actual_size_puts_the_middle_of_the_page_in_the_middle_of_the_sheet(PlacedContent content, int width, int height)
+    {
+        RequirePrinter();
+        string output = OutputPath("placed.pdf");
+
+        PrintResult result = PrintWithTimeout(
+            PlacementFixtureFactory.Create(width, height, content),
+            new PrintOptions { PrinterName = PrinterName, OutputFile = output, Scale = ScaleMode.ActualSize });
+
+        Assert.True(result.Succeeded, result.Details ?? result.Message);
+        AssertOutputPages(output, expectedPages: 1);
+        Assert.Equal(PdfLoadStatus.Ok, new PdfiumEngine().TryLoad(File.ReadAllBytes(output), null, out IPdfDocument? printed));
+        using (printed)
+        {
+            using Bitmap sheet = printed!.RenderToBitmap(0, 150, quarterTurns: 0);
+            PagePictureTests.AssertCentreMarks(sheet, 150);
+        }
     }
 
     /// <summary>A page range prints only the pages named, not the whole document.</summary>
@@ -199,9 +250,9 @@ public sealed class RealPrintTests : IDisposable
 
     /// <summary>
     /// Print to PDF accepts the page as drawing commands on the printer's device context, so the bitmap
-    /// fallback is never used. The page painter has no public or internal switch that reports this, so the
-    /// check goes through the engine seam the facade already has: a wrapper around the real engine counts
-    /// which drawing calls the job makes.
+    /// fallback is never used. The diagnostic events report the path of every page too, but this test looks at
+    /// what was really called, whatever the events say. So it goes through the engine seam the facade already
+    /// has: a wrapper around the real engine counts which drawing calls the job makes.
     /// </summary>
     [Fact]
     public void Print_to_pdf_uses_the_vector_path_not_the_bitmap_fallback()
@@ -216,7 +267,7 @@ public sealed class RealPrintTests : IDisposable
             options,
             spy,
             SystemPrinterCatalog.Instance,
-            (doc, pages, settings, name, scale, token) => PrintJob.Run(doc, pages, settings, name, scale, token)));
+            (doc, pages, settings, name, scale, token, _) => PrintJob.Run(doc, pages, settings, name, scale, token)));
 
         _output.WriteLine($"Device context renders: {spy.DeviceContextRenders}, bitmap renders: {spy.BitmapRenders}");
         Assert.True(result.Succeeded, result.Message);
@@ -302,6 +353,7 @@ public sealed class RealPrintTests : IDisposable
     {
         DateTime giveUp = DateTime.UtcNow + OutputFileTimeout;
         Exception? lastProblem = null;
+        DateTime lastProblemAt = default;
         while (DateTime.UtcNow < giveUp)
         {
             try
@@ -319,13 +371,79 @@ public sealed class RealPrintTests : IDisposable
             {
                 // Not there yet, or still being written: try again shortly.
                 lastProblem = ex;
+                lastProblemAt = DateTime.UtcNow;
             }
 
             Thread.Sleep(100);
         }
 
-        Assert.Fail($"The printer did not finish writing {path} within {OutputFileTimeout.TotalSeconds:0} seconds. Last problem: {lastProblem?.Message ?? "the file stayed empty or missing"}. Print queue '{PrinterName}': {DescribeQueue()}.");
+        // An empty file that opens is no problem above, so an old problem can still be the last one. Its time tells a file
+        // that was locked to the end from one that was locked for a moment and then stayed empty.
+        string problem = lastProblem is null
+            ? "Last problem: the file stayed empty"
+            : $"Last problem, seen {(DateTime.UtcNow - lastProblemAt).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} seconds before the end of the wait: {lastProblem.Message}";
+
+        // The file first: what holds it can let go at any moment, while the jobs stay in the queue longer.
+        string file = Describe(() => DescribeFile(path));
+        string holders = Describe(() => FileHolders.Describe(path));
+        string queue = Describe(DescribeQueue);
+        string jobs = Describe(DescribeJobs);
+        Assert.Fail(string.Join(
+            Environment.NewLine,
+            $"The printer did not finish writing {path} within {OutputFileTimeout.TotalSeconds:0} seconds. {problem}. Print queue '{PrinterName}': {queue}.",
+            $"Output file: {file}.",
+            $"Processes that have the file open: {holders}.",
+            $"Jobs in the queue: {jobs}"));
         throw new InvalidOperationException("Unreachable: Assert.Fail always throws.");
+    }
+
+    /// <summary>
+    /// Makes one part of the failure message, in at most <see cref="DescribeTimeout"/>. Never throws: a part that cannot be
+    /// made says so, and the others are still there.
+    /// </summary>
+    private static string Describe(Func<string> part)
+    {
+        try
+        {
+            return Task.Run(part).WaitAsync(DescribeTimeout).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            return $"not known ({ex.GetType().Name}: {ex.Message})";
+        }
+    }
+
+    /// <summary>Whether the output file is there, and how long it is.</summary>
+    private static string DescribeFile(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? $"exists, {file.Length} bytes" : "does not exist";
+    }
+
+    /// <summary>
+    /// Every job in the printer's queue, one on each line. "Deleting" entries of earlier 32-bit runs are among them, so
+    /// the name and the time of a job tell whether it is the one of this test.
+    /// </summary>
+    private static string DescribeJobs()
+    {
+        IReadOnlyList<QueuedJob>? jobs = PrintQueue.List(PrinterName, out WindowsCallFailure failure);
+        if (jobs is null)
+        {
+            return failure.Call is null
+                ? $"not known (more than {PrintQueue.MostJobs})"
+                : $"not known ({failure.Call} failed with Win32 error {failure.ErrorCode})";
+        }
+
+        return jobs.Count == 0 ? "none" : $"{jobs.Count}" + string.Concat(jobs.Select(job => Environment.NewLine + "  " + DescribeJob(job)));
+    }
+
+    /// <summary>One job in the queue, with all the status bits Windows gives it.</summary>
+    private static string DescribeJob(QueuedJob job)
+    {
+        string names = string.Join(", ", JobStatusNames.Where((_, bit) => ((uint)job.Status & (1u << bit)) != 0));
+        string submitted = job.Submitted.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        return $"job {job.Id}: document '{job.Document}', status 0x{(uint)job.Status:X8} ({(names.Length == 0 ? "none" : names)}), "
+            + $"status text '{job.StatusText}', {job.PagesPrinted} of {job.TotalPages} page(s) printed, submitted {submitted} UTC";
     }
 
     /// <summary>
@@ -337,7 +455,7 @@ public sealed class RealPrintTests : IDisposable
     {
         try
         {
-            PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PrinterName, out uint status, out uint attributes);
+            PrinterStatusReadOutcome outcome = WinspoolPrinterStatusProbe.Instance.TryRead(PrinterName, out uint status, out uint attributes, out _);
             string jobs = CountJobs(PrinterName) is int count ? $"{count} job(s) in the queue" : "the number of jobs could not be read";
             return outcome == PrinterStatusReadOutcome.Read
                 ? $"status 0x{status:X8}, attributes 0x{attributes:X8}, {jobs}"
@@ -464,7 +582,95 @@ public sealed class RealPrintTests : IDisposable
                 return real.RenderToBitmap(pageIndex, dpi, quarterTurns);
             }
 
+            public Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns)
+            {
+                Interlocked.Increment(ref owner._bitmapRenders);
+                return real.RenderRegion(pageIndex, pagePixels, region, quarterTurns);
+            }
+
             public void Dispose() => real.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Asks the Windows Restart Manager, with which installers find the programs in their way, who has a file open.
+    /// </summary>
+    private static class FileHolders
+    {
+        /// <summary>The processes by name and number, or "not known" with the function that failed.</summary>
+        internal static string Describe(string path)
+        {
+            // The key is a text of 32 characters and its end.
+            int error = RmStartSession(out uint session, 0, new char[33]);
+            if (error != 0)
+            {
+                return $"not known (RmStartSession failed with Win32 error {error})";
+            }
+
+            try
+            {
+                error = RmRegisterResources(session, 1, [path], 0, IntPtr.Zero, 0, IntPtr.Zero);
+                if (error != 0)
+                {
+                    return $"not known (RmRegisterResources failed with Win32 error {error})";
+                }
+
+                // Far more room than the holders of one file need. With still more of them the call fails and says so.
+                var found = new ProcessInfo[64];
+                uint count = (uint)found.Length;
+                error = RmGetList(session, out _, ref count, found, out _);
+                return error != 0 ? $"not known (RmGetList failed with Win32 error {error})"
+                    : count == 0 ? "none found"
+                    : string.Join(", ", found.Take((int)count).Select(Name));
+            }
+            finally
+            {
+                _ = RmEndSession(session);
+            }
+        }
+
+        /// <summary>The program and its number, with the name Windows shows for it, which for a service is that of the service.</summary>
+        private static string Name(ProcessInfo info)
+        {
+            string program = "name not known";
+            try
+            {
+                using Process process = Process.GetProcessById((int)info.ProcessId);
+                program = process.ProcessName;
+            }
+            catch (Exception)
+            {
+                // It has ended since. Its number and the name from the list are still worth showing.
+            }
+
+            string self = info.ProcessId == Environment.ProcessId ? ", this test process" : string.Empty;
+            return $"{program} (id {info.ProcessId}, '{info.ApplicationName}'{self})";
+        }
+
+        [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode, ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int RmStartSession(out uint session, uint flags, [Out] char[] key);
+
+        [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode, ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int RmRegisterResources(uint session, uint files, string[] fileNames, uint applications, IntPtr processes, uint services, IntPtr serviceNames);
+
+        [DllImport("rstrtmgr.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] ProcessInfo[] processes, out uint rebootReasons);
+
+        [DllImport("rstrtmgr.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int RmEndSession(uint session);
+
+        /// <summary>RM_PROCESS_INFO, of which only the number and the name are used; the rest keeps the size right.</summary>
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ProcessInfo
+        {
+            public uint ProcessId;
+            public System.Runtime.InteropServices.ComTypes.FILETIME StartTime;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string ApplicationName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName;
+            public int ApplicationType;
+            public uint ApplicationStatus;
+            public uint TerminalSession;
+            public int Restartable;
         }
     }
 }

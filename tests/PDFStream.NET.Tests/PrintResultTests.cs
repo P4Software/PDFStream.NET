@@ -60,6 +60,7 @@ public sealed class PrintResultTests
         Assert.Equal(PrintStatus.Ok, result.Status);
         Assert.Equal(3, result.PagesPrinted);
         Assert.Equal(Messages.For(PrintStatus.Ok), result.Message);
+        Assert.Null(result.Details);
     }
 
     /// <summary>A failure result is not a success and uses the status's message unless a more specific one is given.</summary>
@@ -76,6 +77,28 @@ public sealed class PrintResultTests
         Assert.Equal(Messages.For(PrintStatus.PrinterNotFound), result.Message);
         Assert.Equal(2, partial.PagesPrinted);
         Assert.Equal("Custom text.", custom.Message);
+    }
+
+    /// <summary>The technical details stay apart from the message, and are absent unless they are given.</summary>
+    [Fact]
+    public void Details_are_kept_apart_from_the_message()
+    {
+        PrintResult without = PrintResult.Failure(PrintStatus.PrinterUnavailable);
+        PrintResult with = PrintResult.Failure(PrintStatus.PrinterUnavailable, details: "OpenPrinter failed.");
+
+        Assert.Null(without.Details);
+        Assert.Equal("OpenPrinter failed.", with.Details);
+        Assert.Equal(Messages.PrinterUnavailable(), with.Message);
+    }
+
+    /// <summary>Blank details say nothing, so they are the same as none.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t\r\n")]
+    public void Blank_details_become_null(string blank)
+    {
+        Assert.Null(PrintResult.Failure(PrintStatus.UnknownError, details: blank).Details);
     }
 
     /// <summary>A failure can never be built with the Ok status, so Succeeded and Status cannot disagree.</summary>
@@ -129,16 +152,18 @@ public sealed class PrintResultTests
     }
 
     /// <summary>
-    /// Under the default fit-to-page, "fit the page to the paper" is advice the caller already follows,
-    /// so the too-large advice must name something else: a smaller paper size or splitting the document.
+    /// The memory for a picture of a page depends neither on the size of the page nor on the paper, so the message blames
+    /// neither and does not send the user off to change them. It names what does help.
     /// </summary>
     [Fact]
-    public void PageTooLarge_advice_is_not_circular_and_does_not_promise_a_withdrawn_job()
+    public void PageTooLarge_advice_is_about_memory_and_does_not_promise_a_withdrawn_job()
     {
         string message = Messages.PageTooLarge(3);
 
-        Assert.DoesNotContain("fitted to the paper", message);
-        Assert.Contains("smaller paper size", message);
+        Assert.DoesNotContain("too large", message);
+        Assert.DoesNotContain("paper", message);
+        Assert.Contains("memory", message);
+        Assert.Contains("restart", message);
         Assert.Contains("split", message);
         Assert.DoesNotContain("job was withdrawn", message);
         Assert.Contains("may have been withdrawn", message);
@@ -149,12 +174,12 @@ public sealed class PrintResultTests
     [Fact]
     public void PageFailed_message_does_not_promise_a_withdrawn_job()
     {
-        string message = Messages.PageFailed(2, "boom");
+        string message = Messages.PageFailed(2);
 
         Assert.DoesNotContain("job was withdrawn", message);
         Assert.Contains("may have been withdrawn", message);
         Assert.Contains("check the print queue", message, StringComparison.OrdinalIgnoreCase);
-        Assert.EndsWith("Details: boom", message);
+        Assert.EndsWith("print the document again.", message);
     }
 
     // The text after the last ". " (or the whole message if it is a single sentence).

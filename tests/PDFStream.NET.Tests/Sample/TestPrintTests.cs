@@ -44,7 +44,7 @@ public class TestPrintTests
         Assert.Contains(folder.SettingsPath, result.Message);
 
         string[] lines = File.ReadAllLines(folder.SettingsPath);
-        foreach (string key in new[] { "PrinterName", "PdfFile", "Copies", "Pages", "OutputFile", "ReallyPrint" })
+        foreach (string key in new[] { "PrinterName", "PdfFile", "Copies", "Pages", "OutputFile", "SeparateProcess", "MemoryLimitMB", "TimeLimitSeconds", "ReallyPrint" })
         {
             int keyLine = Array.FindIndex(lines, l => l.TrimStart().StartsWith($"\"{key}\":", StringComparison.Ordinal));
             Assert.True(keyLine >= 0, $"Key {key} is missing from the starter file.");
@@ -61,6 +61,8 @@ public class TestPrintTests
         Assert.Equal(1, back.Copies);
         Assert.Equal(string.Empty, back.Pages);
         Assert.Equal(string.Empty, back.OutputFile);
+        Assert.False(back.SeparateProcess);
+        Assert.Equal((0, 0), (back.MemoryLimitMB, back.TimeLimitSeconds));
         Assert.False(back.ReallyPrint);
 
         // A second load reads the file instead of creating it again.
@@ -344,6 +346,103 @@ public class TestPrintTests
     }
 
     [Fact]
+    public void SeparateProcess_prints_in_a_worker_with_the_limits_and_is_off_without_it()
+    {
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        PrintSpy spy = new();
+        PrintOptions Print(string extra)
+        {
+            folder.WriteSettings(Settings(extra: extra, really: true));
+            Assert.Equal(0, NewApp(new FakeConsole(), folder, spy).Run());
+            return spy.Options!;
+        }
+
+        PrintWorkerOptions limited = Print("\"SeparateProcess\": true, \"MemoryLimitMB\": 4096, \"TimeLimitSeconds\": 90,").Worker!;
+        PrintWorkerOptions unlimited = Print("\"SeparateProcess\": true,").Worker!;
+
+        Assert.Equal((4096L * 1024 * 1024, TimeSpan.FromSeconds(90)), (limited.MemoryLimitBytes, limited.Timeout));
+        Assert.Equal((0L, TimeSpan.Zero), (unlimited.MemoryLimitBytes, unlimited.Timeout));
+        Assert.Null(limited.ExecutablePath);
+        Assert.Null(Print("\"MemoryLimitMB\": 1, \"TimeLimitSeconds\": -1,").Worker);
+    }
+
+    [Theory]
+    [InlineData("\"MemoryLimitMB\": 127,", "MemoryLimitMB must be 0 (no limit) or at least 128")]
+    [InlineData("\"MemoryLimitMB\": -1,", "says -1. Change MemoryLimitMB")]
+    [InlineData("\"TimeLimitSeconds\": -5,", "says -5. Change TimeLimitSeconds")]
+    public void Limits_of_the_separate_process_that_cannot_be_used_are_explained(string limit, string expected)
+    {
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        folder.WriteSettings(Settings(extra: $"\"SeparateProcess\": true, {limit}", really: true));
+        FakeConsole io = new();
+        PrintSpy spy = new();
+
+        Assert.Equal(1, NewApp(io, folder, spy).Run());
+
+        Assert.Equal(0, spy.Calls);
+        Assert.Contains(expected, io.Text);
+    }
+
+    /// <summary>The program has a copy of the lowest limit, which is not part of the public API. The two must be the same.</summary>
+    [Fact]
+    public void The_lowest_memory_limit_is_that_of_the_library()
+    {
+        long lowest = PrintWorkerOptions.MinimumMemoryLimitBytes / (1024 * 1024);
+        Assert.Equal(PrintWorkerOptions.MinimumMemoryLimitBytes, lowest * 1024 * 1024);
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        (int Exit, string Text) Run(long limit)
+        {
+            folder.WriteSettings(Settings(extra: $"\"SeparateProcess\": true, \"MemoryLimitMB\": {limit},", really: true));
+            FakeConsole io = new();
+            return (NewApp(io, folder, new PrintSpy()).Run(), io.Text);
+        }
+
+        Assert.Equal(0, Run(lowest).Exit);
+        (int exit, string text) = Run(lowest - 1);
+        Assert.Equal(1, exit);
+        Assert.Contains($"at least {lowest}", text);
+    }
+
+    [Theory]
+    [InlineData("", "this program itself")]
+    [InlineData("\"SeparateProcess\": true,", "a separate process (memory limit: none; time limit: none)")]
+    [InlineData("\"SeparateProcess\": true, \"MemoryLimitMB\": 512, \"TimeLimitSeconds\": 60,", "a separate process (memory limit: up to 512 MB; time limit: up to 60 seconds)")]
+    public void A_dry_run_says_in_which_process_it_would_print(string extra, string expected)
+    {
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        folder.WriteSettings(Settings(extra: extra));
+        FakeConsole io = new();
+
+        NewApp(io, folder, new PrintSpy()).Run();
+
+        Assert.Contains($"  Process:     {expected}", io.Text);
+    }
+
+    /// <summary>The three results only a separate process has are shown like every other one.</summary>
+    [Theory]
+    [InlineData(nameof(PrintStatus.WorkerUnavailable))]
+    [InlineData(nameof(PrintStatus.WorkerFailed))]
+    [InlineData(nameof(PrintStatus.TimedOut))]
+    public void A_failure_of_the_separate_process_is_shown_with_the_message_of_the_library(string status)
+    {
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        folder.WriteSettings(Settings(extra: "\"SeparateProcess\": true,", really: true));
+        FakeConsole io = new();
+        PrintSpy spy = new() { Result = PrintResult.Failure(Enum.Parse<PrintStatus>(status), details: "Technical (test)") };
+
+        Assert.Equal(1, NewApp(io, folder, spy).Run());
+
+        Assert.Contains("NOT printed", io.Text);
+        Assert.Contains(spy.Result.Message, io.Text);
+        Assert.Contains("Details: Technical (test)", io.Text);
+    }
+
+    [Fact]
     public void ReallyPrint_true_failure_is_shown_in_plain_language()
     {
         using ProgramFolder folder = new();
@@ -358,6 +457,24 @@ public class TestPrintTests
         Assert.Contains("NOT printed", io.Text);
         Assert.Contains("The printer is paused. Resume it and try again.", io.Text);
         Assert.Contains("0 page(s)", io.Text);
+        Assert.DoesNotContain("Details:", io.Text);
+    }
+
+    [Fact]
+    public void ReallyPrint_true_failure_shows_the_details_after_the_message()
+    {
+        using ProgramFolder folder = new();
+        folder.CreateFile("test.pdf");
+        folder.WriteSettings(Settings(really: true));
+        FakeConsole io = new();
+        PrintSpy spy = new() { Result = PrintResult.Failure(PrintStatus.PrinterUnavailable, details: "OpenPrinter failed with Win32 error 5 (test)") };
+
+        int exit = NewApp(io, folder, spy).Run();
+
+        Assert.Equal(1, exit);
+        int message = io.Text.IndexOf(spy.Result.Message, StringComparison.Ordinal);
+        int details = io.Text.IndexOf("Details: OpenPrinter failed with Win32 error 5 (test)", StringComparison.Ordinal);
+        Assert.True(message >= 0 && details > message, io.Text);
     }
 
     [Fact]

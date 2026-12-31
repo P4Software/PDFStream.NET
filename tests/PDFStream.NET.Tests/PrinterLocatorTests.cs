@@ -236,7 +236,51 @@ public sealed class PrinterLocatorTests
         }
 
         Assert.SkipUnless(listed, "No printer list could be read on this machine, so the spooler cannot be shown to be running.");
-        Assert.False(WinspoolPrinterStatusProbe.Instance.IsSpoolerStopped());
+        Assert.False(WinspoolPrinterStatusProbe.Instance.IsSpoolerStopped(out int errorCode));
+        Assert.Equal(0, errorCode);
+    }
+
+    /// <summary>
+    /// The technical cause of an unreadable printer list or a stopped spooler reaches the details: the exception
+    /// when there was one, otherwise the Windows error code. A printer that is simply not installed has none.
+    /// </summary>
+    [Fact]
+    public void Printer_lookup_failures_carry_their_technical_cause()
+    {
+        var options = new PrintOptions { PrinterName = "Warehouse Printer 1" };
+        var running = new FakeStatusProbe(PrinterStatusReadOutcome.Read);
+        var stopped = new FakeStatusProbe(PrinterStatusReadOutcome.Read) { SpoolerStopped = true, ErrorCode = 1722 };
+
+        PrinterLocator.TryCreateSettings(options, new ThrowingCatalog(new Win32Exception(1722)), running, out _, out _, out string? unreadable);
+        PrinterLocator.TryCreateSettings(options, new FakeCatalog(), stopped, out _, out _, out string? spoolerStopped);
+        PrinterLocator.TryCreateSettings(options, new FakeCatalog("Office Laser"), running, out _, out _, out string? notInstalled);
+
+        Assert.Contains(nameof(Win32Exception), unreadable);
+        Assert.Contains("1722", unreadable);
+        Assert.StartsWith("OpenPrinter failed with Win32 error 1722 (", spoolerStopped);
+        Assert.Null(notInstalled);
+    }
+
+    /// <summary>
+    /// An output file path that .NET refuses with an exception has it in the details; one that only fails a check
+    /// (here a folder that does not exist) has none.
+    /// </summary>
+    [Fact]
+    public void Unusable_OutputFile_has_details_only_when_an_exception_refused_it()
+    {
+        var probe = new FakeStatusProbe(PrinterStatusReadOutcome.Read);
+        string missingFolder = Path.Combine(Path.GetTempPath(), "pdfstream.net-" + Guid.NewGuid().ToString("N"), "out.pdf");
+
+        PrintStatus malformed = PrinterLocator.TryCreateSettings(
+            new PrintOptions { PrinterName = "Any", OutputFile = "bad\0name.pdf" }, new FakeCatalog("Any"), probe, out _, out string message, out string? details);
+        PrintStatus noFolder = PrinterLocator.TryCreateSettings(
+            new PrintOptions { PrinterName = "Any", OutputFile = missingFolder }, new FakeCatalog("Any"), probe, out _, out _, out string? noDetails);
+
+        Assert.Equal(PrintStatus.InvalidOptions, malformed);
+        Assert.Equal(Messages.InvalidOutputFile("bad\0name.pdf"), message);
+        Assert.Contains(nameof(ArgumentException), details);
+        Assert.Equal(PrintStatus.InvalidOptions, noFolder);
+        Assert.Null(noDetails);
     }
 
     /// <summary>A printer that is genuinely missing, with the spooler running, stays PrinterNotFound.</summary>

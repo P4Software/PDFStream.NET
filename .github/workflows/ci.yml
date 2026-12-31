@@ -3,11 +3,21 @@
 # On every push and pull request this workflow builds the solution, runs the tests for both target
 # frameworks (net8.0-windows and net10.0-windows), packs the NuGet package and publishes the test-print
 # sample as one self-contained exe. The package and the sample are only kept as artifacts of the run:
-# nothing is published to NuGet or anywhere else, and the workflow uses no secrets.
+# nothing is published to NuGet or anywhere else, and the workflow uses no secrets. Two more jobs run the same
+# test suites in a 32-bit (x86) process and natively on Arm64.
 #
-# Every command runs from the repository root, because global.json there switches "dotnet test" to
-# Microsoft Testing Platform. That is why the test steps use --project and --framework (and never the
-# old VSTest --filter option).
+# Every command runs from the repository root, because global.json there does two things: it pins the SDK to
+# .NET 10 (any 10.0.x, so a newer SDK on the runner is not used), and it switches "dotnet test" to Microsoft
+# Testing Platform. The second is why the test steps use --project and --framework (and never the old VSTest
+# --filter option).
+#
+# The actions are pinned to full commit SHAs, with the release each SHA belongs to in the comment, as in
+# publish.yml. This workflow cannot publish anything, but it builds the test-print exe that README.md tells people
+# to download and run, so a moved tag must not be able to change what goes into it. Dependabot proposes the updates
+# (.github/dependabot.yml).
+#
+# Steps the jobs share are written once, in the first job: "&name" marks a step there, and "*name" repeats that
+# whole step in a later job (YAML anchors and aliases).
 name: CI
 
 on:
@@ -31,6 +41,7 @@ env:
 
 jobs:
   build-test-pack:
+    # The ruleset for main (.github/rulesets/main.json) requires this check by its name: change both together.
     name: Build, test and pack (windows-latest)
     runs-on: windows-latest
     # A stuck print or test run (for example a printer dialog nobody can close) fails after 30 minutes instead of
@@ -41,13 +52,15 @@ jobs:
         shell: pwsh
 
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@v7
+      - &checkout
+        name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install the .NET SDKs
-        uses: actions/setup-dotnet@v6
+      - &install-sdks
+        name: Install the .NET SDKs
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # The .NET 10 SDK builds both targets and runs the tests through Microsoft Testing Platform;
           # the .NET 8 install brings the runtime the net8.0-windows tests run on.
@@ -55,13 +68,15 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Show the .NET SDK in use
+      - &show-sdk
+        name: Show the .NET SDK in use
         run: dotnet --version
 
-      # Reports, never fails. Eight facade tests and the eight real-print tests need the
-      # "Microsoft Print to PDF" printer and skip themselves (with a reason) when it is missing, so this
+      # Reports, never fails. The real-print tests, and the other tests that need the
+      # "Microsoft Print to PDF" printer, skip themselves (with a reason) when it is missing, so this
       # step and the skipped-test report below make a silent skip visible.
-      - name: Report the printer the real-print tests need
+      - &report-printer
+        name: Report the printer the real-print tests need
         continue-on-error: true
         run: |
           try {
@@ -78,20 +93,49 @@ jobs:
           }
           exit 0
 
-      - name: Restore
+      # A print can end well for the program and still go wrong in Windows afterwards, and then only the Windows print log
+      # says what happened. Of its two parts, "Admin" (errors) is on by default and "Operational" (every step of every
+      # job) is off. That one also overwrites its oldest events once it is full, and at its usual size of 1 MB two test
+      # suites may well fill it, so it gets 64 MB.
+      - &keep-print-log
+        name: Switch on the Windows print log
+        continue-on-error: true
+        run: |
+          try {
+            $log = 'Microsoft-Windows-PrintService/Operational'
+            wevtutil set-log $log /maxsize:67108864
+            wevtutil set-log $log /enabled:true /quiet:true
+            $state = Get-WinEvent -ListLog $log
+            if ($state.IsEnabled) {
+              "The log $log is on and holds up to $($state.MaximumSizeInBytes) bytes."
+            } else {
+              "::warning title=Print log is off::The log $log could not be switched on. The test results will only have the Admin log."
+            }
+          } catch {
+            "::warning title=Print log not switched on::$($_.Exception.Message)"
+          }
+          exit 0
+
+      - &restore
+        name: Restore
         run: dotnet restore
 
-      - name: Build
-        run: dotnet build --configuration Release --no-restore
+      # Warnings are errors here, as in publish.yml, so a warning is caught in the pull request that brings it and
+      # not on the day of a release.
+      - &build
+        name: Build (warnings as errors)
+        run: dotnet build --configuration Release --no-restore -warnaserror
 
-      - name: Test (net8.0-windows)
+      - &test-net8
+        name: Test (net8.0-windows)
         run: >-
           dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
           --framework net8.0-windows --configuration Release --no-build
           --results-directory artifacts/test-results
           --report-xunit-trx --report-xunit-trx-filename net8.0-windows.trx
 
-      - name: Test (net10.0-windows)
+      - &test-net10
+        name: Test (net10.0-windows)
         run: >-
           dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
           --framework net10.0-windows --configuration Release --no-build
@@ -100,7 +144,8 @@ jobs:
 
       # Reports, never fails: counts the skipped tests in each framework's results and lists them with
       # the reason each test gave, in the log and on the run's summary page.
-      - name: Report skipped tests
+      - &report-skipped
+        name: Report skipped tests
         if: always()
         continue-on-error: true
         run: |
@@ -129,9 +174,51 @@ jobs:
           }
           exit 0
 
+      # Reports, never fails: puts the print log and the jobs still in the queue next to the test results, so that a
+      # real-print test that fails can be looked into after the runner is gone. The times are in UTC.
+      - &export-print-log
+        name: Add the Windows print log to the test results
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          $folder = 'artifacts/test-results'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          foreach ($part in 'Admin', 'Operational') {
+            $log = "Microsoft-Windows-PrintService/$part"
+            try {
+              # An empty log is an error for Get-WinEvent, so it is asked for the number of events first.
+              $state = Get-WinEvent -ListLog $log
+              $lines = @("$log, switched on: $($state.IsEnabled), events: $([int]$state.RecordCount)")
+              if ($state.RecordCount -gt 0) {
+                $lines += Get-WinEvent -LogName $log -Oldest | ForEach-Object {
+                  $time = $_.TimeCreated.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss.fff')
+                  "$time  $($_.Id)  $($_.LevelDisplayName)  $("$($_.Message)" -replace '\s+', ' ')"
+                }
+              }
+            } catch {
+              $lines = @("${log}: could not be read. $($_.Exception.Message)")
+            }
+            $lines | Out-File -FilePath "$folder/print-log-$($part.ToLowerInvariant()).txt" -Encoding utf8
+            $lines[0]
+          }
+          try {
+            $jobs = @(Get-PrintJob -PrinterName 'Microsoft Print to PDF')
+            $lines = @("Jobs in the queue of Microsoft Print to PDF: $($jobs.Count)")
+            $lines += $jobs | ForEach-Object {
+              $time = $_.SubmittedTime.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss')
+              "$time  job $($_.Id)  '$($_.DocumentName)'  $($_.JobStatus)  $($_.PagesPrinted) of $($_.TotalPages) page(s) printed"
+            }
+          } catch {
+            $lines = @("The queue of Microsoft Print to PDF could not be read. $($_.Exception.Message)")
+          }
+          $lines | Out-File -FilePath "$folder/print-queue.txt" -Encoding utf8
+          $lines[0]
+          exit 0
+
       - name: Upload the test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: artifacts/test-results
@@ -148,7 +235,7 @@ jobs:
         run: ./.github/scripts/check-package.ps1 -PackageFolder artifacts/package
 
       - name: Upload the NuGet package
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PDFStream.NET-nuget-package
           path: artifacts/package
@@ -165,8 +252,138 @@ jobs:
           --output artifacts/testprint
 
       - name: Upload the test-print sample
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PDFStream.NET.TestPrint-win-x64
           path: artifacts/testprint
           if-no-files-found: error
+
+  # The same test suites in a 32-bit process, which loads the x86 pdfium.dll: an application that runs as 32-bit
+  # (for example in an IIS application pool with 32-bit applications enabled) uses exactly that.
+  test-x86:
+    name: Test in a 32-bit process (windows-latest, x86)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - *checkout
+
+      # A 32-bit test process needs the 32-bit .NET 8 and .NET 10 runtimes, which are not part of the x64 SDKs. The
+      # action installs them, as part of the x86 SDKs, into a folder "x86" below the usual one. Microsoft's
+      # dotnet-install.ps1 could install the runtimes alone, which is a smaller download, but it would be fetched
+      # unpinned on every run; the action carries its own copy of that script, inside the pinned commit.
+      - name: Install the 32-bit .NET runtimes
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          architecture: x86
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # The action leaves DOTNET_ROOT pointing at the folder it installed into. The next install changes it to the x64
+      # folder, and a 32-bit test process that finds only that DOTNET_ROOT tries to load the x64 runtime and does not
+      # start. "dotnet test --arch x86" does not set a folder for it either. DOTNET_ROOT_X86, which a 32-bit process
+      # reads first, tells it where to look, so the folder is kept under that name for the steps that follow.
+      - name: Tell 32-bit processes where their runtimes are
+        run: |
+          $folder = $env:DOTNET_ROOT
+          $runtimes = @(Get-ChildItem (Join-Path $folder 'shared/Microsoft.NETCore.App') -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+          "32-bit runtimes in ${folder}: $($runtimes -join ', ')"
+          if ((Split-Path $folder -Leaf) -ne 'x86' -or -not ($runtimes -like '8.0.*') -or -not ($runtimes -like '10.0.*')) {
+            "::error title=32-bit runtimes missing::Expected the x86 .NET 8 and .NET 10 runtimes in a folder named x86, but DOTNET_ROOT is '$folder' and it holds: $($runtimes -join ', ')"
+            exit 1
+          }
+          "DOTNET_ROOT_X86=$folder" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # After the 32-bit install, never before it: the last install comes first on the PATH, and the build and
+      # "dotnet test" itself run on the x64 SDK, as they do on a developer's machine.
+      - *install-sdks
+
+      - *show-sdk
+
+      - *report-printer
+
+      - *keep-print-log
+
+      # --arch x86 builds the tests for x86 first, so there is no separate restore and build here.
+      - name: Test in a 32-bit process (net8.0-windows)
+        run: >-
+          dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
+          --arch x86 --framework net8.0-windows --configuration Release
+          --results-directory artifacts/test-results
+          --report-xunit-trx --report-xunit-trx-filename net8.0-windows-x86.trx
+
+      - name: Test in a 32-bit process (net10.0-windows)
+        run: >-
+          dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
+          --arch x86 --framework net10.0-windows --configuration Release
+          --results-directory artifacts/test-results
+          --report-xunit-trx --report-xunit-trx-filename net10.0-windows-x86.trx
+
+      - *report-skipped
+
+      - *export-print-log
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-x86
+          path: artifacts/test-results
+          if-no-files-found: warn
+
+  # The same build and test suites on GitHub's Arm64 Windows runner, natively: the SDK, the test process and
+  # pdfium.dll are all Arm64. This is extra evidence only. It does not replace the Arm64 row in
+  # docs/release-checklist.md, which needs a real Arm64 PC and a look at what a printer produced; that row stays a
+  # manual check, whatever this job says.
+  test-arm64:
+    name: Build and test on Arm64 (windows-11-arm)
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - *checkout
+
+      # No architecture is given, so the action installs the SDKs of the machine it runs on: Arm64 here.
+      - *install-sdks
+
+      # The point of this job is lost if the SDK, and with it the test process, is an x64 one under emulation.
+      - name: Check that .NET runs natively on Arm64
+        run: |
+          $sdk = dotnet --version
+          $rid = dotnet msbuild src/PDFStream.NET/PDFStream.NET.csproj -getProperty:NETCoreSdkRuntimeIdentifier
+          ".NET SDK $sdk, $rid"
+          if ("$rid".Trim() -ne 'win-arm64') {
+            "::error title=Not an Arm64 SDK::The .NET SDK in use is '$rid', not win-arm64, so the tests would not run natively on Arm64."
+            exit 1
+          }
+
+      - *report-printer
+
+      - *keep-print-log
+
+      - *restore
+
+      - *build
+
+      - *test-net8
+
+      - *test-net10
+
+      - *report-skipped
+
+      - *export-print-log
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-arm64
+          path: artifacts/test-results
+          if-no-files-found: warn

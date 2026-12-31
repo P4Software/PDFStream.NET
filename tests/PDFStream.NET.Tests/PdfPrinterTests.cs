@@ -2,10 +2,14 @@
 // the analyzer's advice to pass the test's own token does not apply.
 #pragma warning disable xUnit1051
 
+using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
+using PDFStream.NET.Diagnostics;
 using PDFStream.NET.Engine;
 using PDFStream.NET.Printing;
 using PDFStream.NET.Tests.Fixtures;
+using PDFStream.NET.Tests.Localization;
 using PDFStream.NET.Tests.Printing;
 using Xunit;
 
@@ -13,7 +17,7 @@ namespace PDFStream.NET.Tests;
 
 /// <summary>
 /// Tests <see cref="PdfPrinter"/>, the public facade: option checks, the order of the steps (options,
-/// load, page range, printer settings, job), that bad input never throws, that every document is
+/// size limit, load, page range, page limit, printer settings, job; the limits are in <see cref="LimitTests"/>), that bad input never throws, that every document is
 /// disposed and that unexpected failures become results. The print job itself is faked through the
 /// runner, except in the one test that prints onto bitmaps and checks the ink. A test that has to get
 /// past the printer check uses the installed "Microsoft Print to PDF" printer (it is never printed to)
@@ -53,6 +57,8 @@ public sealed class PdfPrinterTests
 
         public Bitmap RenderToBitmap(int pageIndex, int dpi, int quarterTurns) => inner.RenderToBitmap(pageIndex, dpi, quarterTurns);
 
+        public Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns) => inner.RenderRegion(pageIndex, pagePixels, region, quarterTurns);
+
         public void Dispose()
         {
             Disposed = true;
@@ -64,6 +70,12 @@ public sealed class PdfPrinterTests
     private sealed class FakeCatalog(params string[] names) : IPrinterCatalog
     {
         public IReadOnlyList<string> GetInstalledPrinterNames() => names;
+    }
+
+    /// <summary>A printer list that cannot be read.</summary>
+    private sealed class ThrowingCatalog(Exception failure) : IPrinterCatalog
+    {
+        public IReadOnlyList<string> GetInstalledPrinterNames() => throw failure;
     }
 
     /// <summary>A job runner that records what the facade handed it instead of printing.</summary>
@@ -91,7 +103,7 @@ public sealed class PdfPrinterTests
         /// <summary>When set, the runner throws this instead.</summary>
         public Exception? Throws { get; init; }
 
-        public PrintResult Run(IPdfDocument doc, IReadOnlyList<int> pages, System.Drawing.Printing.PrinterSettings settings, string documentName, ScaleMode scale, CancellationToken token)
+        public PrintResult Run(IPdfDocument doc, IReadOnlyList<int> pages, System.Drawing.Printing.PrinterSettings settings, string documentName, ScaleMode scale, CancellationToken token, JobReport? report)
         {
             lock (_gate)
             {
@@ -126,8 +138,13 @@ public sealed class PdfPrinterTests
     private static readonly byte[] AnyBytes = [1, 2, 3];
 
     /// <summary>A stream that cannot be read, like a connection that dropped.</summary>
-    private sealed class BrokenStream : Stream
+    private sealed class BrokenStream(Exception failure) : Stream
     {
+        public BrokenStream(string message = "The connection was closed (test).")
+            : this(new IOException(message))
+        {
+        }
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -138,7 +155,7 @@ public sealed class PdfPrinterTests
 
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
-        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("The connection was closed (test).");
+        public override int Read(byte[] buffer, int offset, int count) => throw failure;
 
         public override void Flush()
         {
@@ -212,6 +229,9 @@ public sealed class PdfPrinterTests
             ("page range beyond the document", () => PdfPrinter.Print(pdf, ToPdfPrinter("2")), PrintStatus.PageNotFound),
         ];
 
+        // Only these fail with an exception; the others are refused by a check and have nothing technical to add.
+        string[] withDetails = ["missing file", "folder instead of file", "broken stream"];
+
         foreach ((string name, Func<PrintResult> call, PrintStatus expected) in table)
         {
             PrintResult result = call();
@@ -220,7 +240,200 @@ public sealed class PdfPrinterTests
             Assert.False(result.Succeeded, name);
             Assert.Equal(0, result.PagesPrinted);
             Assert.Equal(Messages.For(expected), result.Message);
+            Assert.True(result.Details is not null == withDetails.Contains(name), $"{name}: unexpected details: {result.Details ?? "(none)"}");
         }
+    }
+
+    /// <summary>
+    /// A file another program holds open is FileNotFound with the standard message, as before; the details say
+    /// what really happened.
+    /// </summary>
+    [Fact]
+    public void Locked_file_is_FileNotFound_and_the_details_give_the_real_reason()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pdfstream.net-locked-" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            PrintResult result;
+            using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                result = PdfPrinter.Print(path, ToPdfPrinter());
+            }
+
+            Assert.Equal(PrintStatus.FileNotFound, result.Status);
+            Assert.Equal(Messages.FileNotFound(), result.Message);
+            Assert.StartsWith("System.IO.IOException", result.Details);
+            Assert.Contains(path, result.Details);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A missing file and a missing folder have the same status and message, and details that tell them apart.</summary>
+    [Fact]
+    public void Missing_file_and_missing_folder_are_told_apart_by_the_details()
+    {
+        string missingFile = Path.Combine(Path.GetTempPath(), "pdfstream.net-missing-" + Guid.NewGuid().ToString("N") + ".pdf");
+        string missingFolder = Path.Combine(Path.GetTempPath(), "pdfstream.net-missing-" + Guid.NewGuid().ToString("N"), "a.pdf");
+
+        PrintResult noFile = PdfPrinter.Print(missingFile, ToPdfPrinter());
+        PrintResult noFolder = PdfPrinter.Print(missingFolder, ToPdfPrinter());
+
+        Assert.Equal(PrintStatus.FileNotFound, noFile.Status);
+        Assert.Equal(PrintStatus.FileNotFound, noFolder.Status);
+        Assert.Equal(noFile.Message, noFolder.Message);
+        Assert.Contains(nameof(FileNotFoundException), noFile.Details);
+        Assert.Contains(nameof(DirectoryNotFoundException), noFolder.Details);
+    }
+
+    /// <summary>
+    /// The guarantee behind <see cref="PrintResult.Message"/>: whatever fails with an exception, wherever in the
+    /// call, the text of that exception is in the details and never in the message. No case needs a printer.
+    /// </summary>
+    [Fact]
+    public void Exception_text_is_in_the_details_and_never_in_the_message()
+    {
+        const string marker = @"MARKER-7f3a C:\secret\path";
+        PrintOptions options = ToPdfPrinter();
+
+        PrintResult Facade(IPdfEngine engine, IPrinterCatalog catalog) =>
+            PdfPrinter.Print(AnyBytes, options, engine, catalog, new RecordingRunner().Run);
+
+        PrintResult Job(FakePrintController controller, FakePdfDocument? document = null)
+        {
+            using (controller)
+            {
+                return PrintJob.Run(document ?? FakePdfDocument.Letter(2), [0, 1], TestPrinters.Settings(), "Marker", ScaleMode.FitToPage, CancellationToken.None, controller);
+            }
+        }
+
+        FakePdfDocument FailingBitmap(Exception failure) =>
+            new(new SizeF(612, 792), new SizeF(612, 792)) { RefuseDeviceContext = true, BitmapFailure = _ => failure };
+
+        (string Case, Func<PrintResult> Call, PrintStatus Expected, string Message)[] table =
+        [
+            ("engine fails to load",
+                () => Facade(new FakeEngine(throws: new DllNotFoundException(marker)), new FakeCatalog()),
+                PrintStatus.UnknownError, Messages.UnknownError()),
+            ("stream fails",
+                () => PdfPrinter.Print(new BrokenStream(marker), options),
+                PrintStatus.InvalidPdf, Messages.InvalidPdf()),
+            ("stream fails in an unexpected way",
+                () => PdfPrinter.Print(new BrokenStream(new InvalidOperationException(marker)), options),
+                PrintStatus.UnknownError, Messages.UnknownError()),
+            ("job cannot start, print system error",
+                () => Job(new FakePrintController { ThrowOnStartPrint = new ExternalException(marker) }),
+                PrintStatus.PrinterUnavailable, Messages.PrinterUnavailable()),
+            ("job cannot start, Windows error",
+                () => Job(new FakePrintController { ThrowOnStartPrint = new Win32Exception(5, marker) }),
+                PrintStatus.PrinterUnavailable, Messages.PrinterUnavailable()),
+            ("job cannot start, unexpected error",
+                () => Job(new FakePrintController { ThrowOnStartPrint = new InvalidOperationException(marker) }),
+                PrintStatus.UnknownError, Messages.UnknownError()),
+            ("page cannot start",
+                () => Job(new FakePrintController { ThrowOnStartPage = new Win32Exception(5, marker), ThrowOnStartPageNumber = 2 }),
+                PrintStatus.PrinterUnavailable, Messages.PrinterUnavailable()),
+            ("job cannot be closed",
+                () => Job(new FakePrintController { ThrowOnEndPrint = new Win32Exception(5, marker) }),
+                PrintStatus.PrinterUnavailable, Messages.PrinterUnavailable()),
+            ("page cannot be drawn on the printer",
+                () => Job(new FakePrintController(), new FakePdfDocument(new SizeF(612, 792), new SizeF(612, 792)) { BeforeRender = _ => throw new IOException(marker) }),
+                PrintStatus.UnknownError, Messages.PageFailed(1)),
+            ("page cannot be drawn as a picture",
+                () => Job(new FakePrintController(), FailingBitmap(new InvalidOperationException(marker))),
+                PrintStatus.UnknownError, Messages.PageFailed(1)),
+            ("page is too large",
+                () => Job(new FakePrintController(), FailingBitmap(new OutOfMemoryException(marker))),
+                PrintStatus.UnknownError, Messages.PageTooLarge(1)),
+        ];
+
+        foreach ((string name, Func<PrintResult> call, PrintStatus expected, string message) in table)
+        {
+            PrintResult result = call();
+
+            Assert.True(result.Status == expected, $"{name}: expected {expected} but got {result.Status}.");
+            Assert.True(result.Message == message, $"{name}: unexpected message: {result.Message}");
+            Assert.DoesNotContain("MARKER", result.Message);
+            Assert.True(result.Details?.Contains(marker) == true, $"{name}: the exception is missing from the details: {result.Details ?? "(none)"}");
+        }
+
+        // The printer list fails. Which message it gets depends on whether this machine's Print Spooler runs.
+        PrintResult noList = Facade(new FakeEngine(() => FakePdfDocument.Letter(1)), new ThrowingCatalog(new InvalidOperationException(marker)));
+        Assert.Equal(PrintStatus.PrinterUnavailable, noList.Status);
+        Assert.DoesNotContain("MARKER", noList.Message);
+        Assert.Contains(marker, noList.Details);
+
+        // The path of a missing file is in the exception's text, not in the message.
+        PrintResult noFile = PdfPrinter.Print(Path.Combine(Path.GetTempPath(), "MARKER-7f3a-" + Guid.NewGuid().ToString("N") + ".pdf"), options);
+        Assert.Equal(PrintStatus.FileNotFound, noFile.Status);
+        Assert.DoesNotContain("MARKER", noFile.Message);
+        Assert.Contains("MARKER-7f3a", noFile.Details);
+    }
+
+    /// <summary>A job runner that returns nothing is reported as UnknownError, with the reason in the details only.</summary>
+    [Fact]
+    public void Job_without_a_result_is_UnknownError_with_the_reason_in_the_details()
+    {
+        TestPrinters.RequireMicrosoftPrintToPdf();
+        (FakeEngine engine, _) = FakeLetterEngine(1);
+
+        PrintResult result = PdfPrinter.Print(AnyBytes, ToPdfPrinter(), engine, SystemPrinterCatalog.Instance, (_, _, _, _, _, _, _) => null!);
+
+        Assert.Equal(PrintStatus.UnknownError, result.Status);
+        Assert.Equal(Messages.UnknownError(), result.Message);
+        Assert.Equal("The print job returned no result.", result.Details);
+    }
+
+    /// <summary>
+    /// The UI culture at the time of the call chooses the language of the message, and of the message only: the
+    /// details of the same failure are the same text in both languages.
+    /// </summary>
+    [Fact]
+    public void Failure_has_its_message_in_the_UI_language_and_the_same_details_in_both()
+    {
+        PrintResult Fail() => PdfPrinter.Print(
+            AnyBytes, ToPdfPrinter(), new FakeEngine(throws: new DllNotFoundException("Not found (test).")), new FakeCatalog(), new RecordingRunner().Run);
+
+        PrintResult english = UiCulture.Run("en", Fail);
+        PrintResult spanish = UiCulture.Run("es", Fail);
+
+        Assert.Equal(PrintStatus.UnknownError, english.Status);
+        Assert.Equal(PrintStatus.UnknownError, spanish.Status);
+        Assert.StartsWith("Printing failed for an unexpected reason.", english.Message);
+        Assert.StartsWith("La impresión falló por un motivo inesperado.", spanish.Message);
+        Assert.Contains("Not found (test).", english.Details);
+        Assert.Equal(english.Details, spanish.Details);
+    }
+
+    /// <summary>A message with values in it, written deep inside the printer check, follows the UI culture as well.</summary>
+    [Fact]
+    public void Unusable_output_file_is_explained_in_Spanish_with_the_path_unchanged()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pdfstream.net-missing-" + Guid.NewGuid().ToString("N"), "año.pdf");
+        (FakeEngine engine, _) = FakeLetterEngine(1);
+
+        PrintResult result = UiCulture.Run("es-PA", () => PdfPrinter.Print(
+            AnyBytes, new PrintOptions { PrinterName = "P", OutputFile = path }, engine, new FakeCatalog("P"), new RecordingRunner().Run));
+
+        Assert.Equal(PrintStatus.InvalidOptions, result.Status);
+        Assert.StartsWith($"No se puede usar el archivo de salida \"{path}\".", result.Message);
+    }
+
+    /// <summary>A print that worked says so in the UI language.</summary>
+    [Fact]
+    public void Success_has_its_message_in_the_UI_language()
+    {
+        TestPrinters.RequireMicrosoftPrintToPdf();
+        (FakeEngine engine, _) = FakeLetterEngine(2);
+
+        PrintResult result = UiCulture.Run("es", () => PdfPrinter.Print(
+            AnyBytes, ToPdfPrinter(), engine, SystemPrinterCatalog.Instance, new RecordingRunner().Run));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.PagesPrinted);
+        Assert.Equal("El documento se imprimió. Todas las páginas solicitadas se enviaron a la impresora.", result.Message);
     }
 
     /// <summary>A protected PDF reports whether a password is missing or wrong, before any printer work.</summary>
@@ -270,7 +483,7 @@ public sealed class PdfPrinterTests
             ToPdfPrinter(),
             new PdfiumEngine(),
             SystemPrinterCatalog.Instance,
-            (doc, pages, settings, name, scale, token) => PrintJob.Run(doc, pages, settings, name, scale, token, controller));
+            (doc, pages, settings, name, scale, token, _) => PrintJob.Run(doc, pages, settings, name, scale, token, controller));
 
         Assert.Equal(PrintStatus.Ok, result.Status);
         Assert.True(result.Succeeded);
@@ -401,7 +614,7 @@ public sealed class PdfPrinterTests
                 ToPdfPrinter(),
                 engine,
                 SystemPrinterCatalog.Instance,
-                (doc, pages, settings, name, scale, token) =>
+                (doc, pages, settings, name, scale, token, _) =>
                 {
                     using Bitmap page = doc.RenderToBitmap(pages[0], 40, 0);
                     ink[i] = Pixels.CountDark(page);
@@ -419,8 +632,8 @@ public sealed class PdfPrinterTests
 
     /// <summary>
     /// A failure of the engine itself (here a missing native library) is not thrown: it becomes
-    /// UnknownError, with the exception's message after the standard text for the person who looks after
-    /// the program.
+    /// UnknownError with the standard message, and the exception is in the details for the person who looks
+    /// after the program.
     /// </summary>
     [Fact]
     public void Unexpected_engine_exception_becomes_UnknownError()
@@ -432,8 +645,9 @@ public sealed class PdfPrinterTests
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
         Assert.Equal(0, result.PagesPrinted);
-        Assert.StartsWith(Messages.UnknownError(), result.Message);
-        Assert.Contains("pdfium.dll could not be loaded (test).", result.Message);
+        Assert.Equal(Messages.UnknownError(), result.Message);
+        Assert.Contains(nameof(DllNotFoundException), result.Details);
+        Assert.Contains("pdfium.dll could not be loaded (test).", result.Details);
         Assert.Equal(0, runner.Calls);
     }
 
@@ -449,7 +663,8 @@ public sealed class PdfPrinterTests
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
         Assert.Equal(0, result.PagesPrinted);
-        Assert.Contains("The job exploded (test).", result.Message);
+        Assert.Equal(Messages.UnknownError(), result.Message);
+        Assert.Contains("The job exploded (test).", result.Details);
         Assert.True(document.Disposed);
     }
 
@@ -462,7 +677,7 @@ public sealed class PdfPrinterTests
         PrintResult result = PdfPrinter.Print(AnyBytes, ToPdfPrinter(), engine, SystemPrinterCatalog.Instance, new RecordingRunner().Run);
 
         Assert.Equal(PrintStatus.UnknownError, result.Status);
-        Assert.Contains("DllNotFoundException", result.Message);
+        Assert.Contains("DllNotFoundException", result.Details);
     }
 
     /// <summary>A token that is already cancelled stops everything before the PDF is even opened.</summary>

@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The texts the test-print sample shows, in Spanish, for every Spanish culture (es-PA, es-MX, es-ES, ...). The
+  English texts are in Strings.resx, with the same names: change both files together. The tests compare them.
+  Names of things in Windows are the ones Microsoft uses in Spanish, not literal translations.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>Prueba de impresión de PDFStream.NET</value>
+  </data>
+  <data name="UnexpectedBeforeStart" xml:space="preserve">
+    <value>Ocurrió un error inesperado antes de que el programa pudiera iniciarse, y no se imprimió nada.</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>Ocurrió un error inesperado, y no se imprimió nada.</value>
+  </data>
+  <data name="WindowsReported" xml:space="preserve">
+    <value>Lo que indicó Windows: {0}</value>
+    <comment>{0} = the text of the error, not translated</comment>
+  </data>
+  <data name="TryAgainOrSendText" xml:space="preserve">
+    <value>Inténtelo de nuevo. Si sigue ocurriendo, envíe este texto a la persona que se encarga de este programa.</value>
+  </data>
+  <data name="PressAnyKey" xml:space="preserve">
+    <value>Presione cualquier tecla para cerrar esta ventana...</value>
+  </data>
+  <data name="NextStepsTitle" xml:space="preserve">
+    <value>Qué hacer ahora:</value>
+  </data>
+  <data name="NextStepOpen" xml:space="preserve">
+    <value>  1. Abra ese archivo en el Bloc de notas (haga clic en él con el botón derecho y elija Abrir con).</value>
+  </data>
+  <data name="NextStepFillIn" xml:space="preserve">
+    <value>  2. Copie el nombre de su impresora en PrinterName y escriba en PdfFile el PDF que quiere imprimir.</value>
+  </data>
+  <data name="NextStepRunAgain" xml:space="preserve">
+    <value>  3. Guarde el archivo y vuelva a hacer doble clic en este programa.</value>
+  </data>
+  <data name="NothingPrintedFileExplains" xml:space="preserve">
+    <value>No se imprimió nada. El archivo explica cada opción.</value>
+  </data>
+  <data name="CheckingSettings" xml:space="preserve">
+    <value>Comprobando su configuración en {0}</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="ProblemLanguageUnknown" xml:space="preserve">
+    <value>  Problema: Language es "{0}" en settings.json, y .NET no conoce ningún idioma con ese nombre. Use "es" para español, "en" para inglés, o "" para el idioma para mostrar de Windows.</value>
+    <comment>{0} = the text of the Language setting</comment>
+  </data>
+  <data name="ProblemPrinterNameEmpty" xml:space="preserve">
+    <value>  Problema: PrinterName está vacío en settings.json, así que no sé qué impresora usar.</value>
+  </data>
+  <data name="CopyPrinterName" xml:space="preserve">
+    <value>  Copie uno de los nombres anteriores, exactamente como aparece, en PrinterName en settings.json.</value>
+  </data>
+  <data name="ProblemPrinterNotInstalled" xml:space="preserve">
+    <value>  Problema: la impresora "{0}" no está instalada en este equipo.</value>
+    <comment>{0} = the printer name in the settings</comment>
+  </data>
+  <data name="OkPrinterInstalled" xml:space="preserve">
+    <value>  Correcto: la impresora "{0}" está instalada.</value>
+    <comment>{0} = the printer name</comment>
+  </data>
+  <data name="ProblemPdfFileEmpty" xml:space="preserve">
+    <value>  Problema: PdfFile está vacío en settings.json, así que no sé qué PDF imprimir. Escriba en PdfFile el PDF que quiere imprimir.</value>
+  </data>
+  <data name="OkPdfFound" xml:space="preserve">
+    <value>  Correcto: se encontró el archivo PDF: {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="ProblemPdfNotFound" xml:space="preserve">
+    <value>  Problema: no se encontró el archivo PDF: {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="PutPdfThere" xml:space="preserve">
+    <value>  Ponga el PDF en esa ubicación, o cambie PdfFile en settings.json por la ubicación real del archivo.</value>
+  </data>
+  <data name="ProblemCopies" xml:space="preserve">
+    <value>  Problema: Copies debe ser 1 o más, pero settings.json dice {0}. Cambie Copies por un número entero, por ejemplo 1.</value>
+    <comment>{0} = the number in the settings</comment>
+  </data>
+  <data name="ProblemMemoryLimit" xml:space="preserve">
+    <value>  Problema: MemoryLimitMB debe ser 0 (sin límite) o al menos {1}, pero settings.json dice {0}. Cambie MemoryLimitMB por 0 o por un número mayor.</value>
+    <comment>{0} = the number in the settings; {1} = the lowest limit</comment>
+  </data>
+  <data name="ProblemTimeLimit" xml:space="preserve">
+    <value>  Problema: TimeLimitSeconds debe ser 0 (sin límite) o más, pero settings.json dice {0}. Cambie TimeLimitSeconds por 0 o por una cantidad de segundos, por ejemplo 60.</value>
+    <comment>{0} = the number in the settings</comment>
+  </data>
+  <data name="NothingPrintedFixProblems" xml:space="preserve">
+    <value>No se imprimió nada. Corrija los problemas anteriores en {0}, guarde el archivo y vuelva a hacer doble clic en este programa.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="AllPages" xml:space="preserve">
+    <value>todas las páginas</value>
+  </data>
+  <data name="NoOutputFile" xml:space="preserve">
+    <value>(ninguno, va a la impresora)</value>
+  </data>
+  <data name="DryRun" xml:space="preserve">
+    <value>Esta es una PRUEBA SIN IMPRIMIR: ReallyPrint es false en settings.json, así que no se envió nada a la impresora.</value>
+  </data>
+  <data name="DryRunWouldSend" xml:space="preserve">
+    <value>Esto es exactamente lo que se enviaría:</value>
+  </data>
+  <data name="PlanPrinter" xml:space="preserve">
+    <value>  Impresora:         {0}</value>
+    <comment>{0} = the printer name; keep the values of the six Plan lines aligned</comment>
+  </data>
+  <data name="PlanPdfFile" xml:space="preserve">
+    <value>  Archivo PDF:       {0}</value>
+    <comment>{0} = the full path of the PDF</comment>
+  </data>
+  <data name="PlanCopies" xml:space="preserve">
+    <value>  Copias:            {0}</value>
+    <comment>{0} = the number of copies</comment>
+  </data>
+  <data name="PlanPages" xml:space="preserve">
+    <value>  Páginas:           {0}</value>
+    <comment>{0} = the page range, or the text AllPages</comment>
+  </data>
+  <data name="PlanOutputFile" xml:space="preserve">
+    <value>  Archivo de salida: {0}</value>
+    <comment>{0} = the output file, or the text NoOutputFile</comment>
+  </data>
+  <data name="PlanProcess" xml:space="preserve">
+    <value>  Proceso:           {0}</value>
+    <comment>{0} = the text SameProcess or SeparateProcess</comment>
+  </data>
+  <data name="SameProcess" xml:space="preserve">
+    <value>este mismo programa</value>
+  </data>
+  <data name="SeparateProcess" xml:space="preserve">
+    <value>un proceso aparte (límite de memoria: {0}; límite de tiempo: {1})</value>
+    <comment>{0} = the memory limit and {1} = the time limit: the text NoLimit, Megabytes or Seconds</comment>
+  </data>
+  <data name="NoLimit" xml:space="preserve">
+    <value>ninguno</value>
+  </data>
+  <data name="Megabytes" xml:space="preserve">
+    <value>hasta {0} MB</value>
+    <comment>{0} = a number</comment>
+  </data>
+  <data name="Seconds" xml:space="preserve">
+    <value>hasta {0} segundos</value>
+    <comment>{0} = a number</comment>
+  </data>
+  <data name="ToReallyPrint" xml:space="preserve">
+    <value>No se imprimió nada. Para imprimir de verdad, abra settings.json, cambie "ReallyPrint": false por "ReallyPrint": true,</value>
+    <comment>The setting and its values stay as they are</comment>
+  </data>
+  <data name="ToReallyPrintSave" xml:space="preserve">
+    <value>guarde el archivo y vuelva a hacer doble clic en este programa.</value>
+    <comment>The rest of the sentence that ToReallyPrint starts</comment>
+  </data>
+  <data name="Sending" xml:space="preserve">
+    <value>Enviando {0} a "{1}" (ReallyPrint es true)...</value>
+    <comment>{0} = the file name of the PDF; {1} = the printer name</comment>
+  </data>
+  <data name="Printed" xml:space="preserve">
+    <value>Impreso: páginas enviadas a "{1}": {0}.</value>
+    <comment>{0} = the number of pages; {1} = the printer name</comment>
+  </data>
+  <data name="PrinterWritesFile" xml:space="preserve">
+    <value>Se pidió a la impresora que guardara el resultado en: {0}</value>
+    <comment>{0} = the full path of the output file</comment>
+  </data>
+  <data name="NotPrinted" xml:space="preserve">
+    <value>El documento NO se imprimió. Páginas enviadas: {0}.</value>
+    <comment>{0} = the number of pages</comment>
+  </data>
+  <data name="Details" xml:space="preserve">
+    <value>Detalles: {0}</value>
+    <comment>{0} = the technical details of the library, not translated</comment>
+  </data>
+  <data name="NoPrinters" xml:space="preserve">
+    <value>  Windows no indica ninguna impresora instalada. Instale una impresora en Configuración de Windows (o compruebe que el servicio "Cola de impresión" (Spooler) se está ejecutando) e inténtelo de nuevo.</value>
+  </data>
+  <data name="InstalledPrinters" xml:space="preserve">
+    <value>  Estas impresoras están instaladas en este equipo:</value>
+  </data>
+  <data name="SettingsCannotCreate" xml:space="preserve">
+    <value>Todavía no hay un archivo de configuración, y no pude crear uno en {0} porque Windows no permite escribir en esa carpeta. Copie toda la carpeta del programa a un lugar en el que pueda escribir, por ejemplo el Escritorio, y haga doble clic en el programa desde allí.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="SettingsCreated" xml:space="preserve">
+    <value>Esta es la primera vez que se ejecuta el programa, así que todavía no había un archivo de configuración. Creé uno para usted en:
+  {0}</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="SettingsUnreadable" xml:space="preserve">
+    <value>No pude leer su archivo de configuración en {0}.{1} Compruebe que cada texto está entre comillas dobles, que Copies, MemoryLimitMB y TimeLimitSeconds son solo números enteros, que ReallyPrint y SeparateProcess son true o false sin comillas, que las rutas de Windows usan barras normales o barras invertidas dobles (no se permite una sola barra invertida) y que una ruta pegada desde el Explorador no tiene comillas de más (quite las comillas repetidas). Para empezar de nuevo, elimine el archivo y ejecute el programa: creará uno nuevo.</value>
+    <comment>{0} = the full path of settings.json; {1} = the text SettingsLookNearLine, or nothing</comment>
+  </data>
+  <data name="SettingsLookNearLine" xml:space="preserve">
+    <value> Mire cerca de la línea {0}.</value>
+    <comment>{0} = the line number; starts with a space because it follows a sentence</comment>
+  </data>
+  <data name="SettingsCannotOpen" xml:space="preserve">
+    <value>No pude abrir su archivo de configuración en {0}. Cierre cualquier programa que lo tenga abierto e inténtelo de nuevo.</value>
+    <comment>{0} = the full path of settings.json</comment>
+  </data>
+  <data name="StarterIntro" xml:space="preserve">
+    <value>Configuración de la prueba de impresión de PDFStream.NET.
+Las líneas que empiezan por // son comentarios: explican cada opción y el programa no las tiene en cuenta.
+Guarde este archivo y vuelva a hacer doble clic en PDFStream.NET.TestPrint.exe.
+Rutas de Windows: escríbalas con barras normales (C:/Docs/a.pdf) o con barras invertidas dobles (C:\\Docs\\a.pdf).</value>
+    <comment>The Starter texts are the comments of settings.json; each line gets // in front of it</comment>
+  </data>
+  <data name="StarterLanguage" xml:space="preserve">
+    <value>Language: el idioma de este programa y de los mensajes de impresión: "es" para español, "en" para inglés.
+Déjelo vacío ("") para usar el idioma para mostrar de Windows. Con cualquier otro idioma, los textos salen en inglés.
+Este archivo se escribió en el idioma para mostrar de Windows, porque la opción no se podía leer antes de que el
+archivo existiera. Cambiar Language no cambia estos comentarios; elimine el archivo para que se escriba de nuevo.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPrinterName" xml:space="preserve">
+    <value>PrinterName: la impresora que se va a usar, exactamente como aparece en Windows.
+Déjelo vacío y ejecute el programa: muestra todas las impresoras instaladas, y usted copia un nombre aquí.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPdfFile" xml:space="preserve">
+    <value>PdfFile: el PDF que se va a imprimir. Una ruta sin carpeta (como test.pdf) se busca junto a este programa.
+"Copiar como ruta de acceso" del Explorador pone comillas alrededor de la ruta: el programa las quita, pero si
+después no se puede leer el archivo, quite usted las comillas repetidas ("C:/Docs/a.pdf", no ""C:/Docs/a.pdf"").</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterCopies" xml:space="preserve">
+    <value>Copies: cuántas copias se imprimen. Un número entero, 1 o más.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterPages" xml:space="preserve">
+    <value>Pages: qué páginas se imprimen, por ejemplo "1-3, 5". Déjelo vacío ("") para imprimir todas las páginas.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterOutputFile" xml:space="preserve">
+    <value>OutputFile: para impresoras que pueden imprimir en un archivo, como "Microsoft Print to PDF".
+Indique el archivo que se va a crear, por ejemplo "result.pdf" (se guarda junto a este programa).
+Déjelo vacío ("") si no quiere ninguno.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterSeparateProcess" xml:space="preserve">
+    <value>SeparateProcess: true imprime el documento en un segundo proceso de este programa, que termina con el trabajo.
+Si un PDF dañado hace que falle, usted recibe un mensaje aquí en lugar de una ventana que desaparece.
+false (el valor predeterminado) imprime en este mismo programa. Los dos límites siguientes solo se aplican con true.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterMemoryLimitMB" xml:space="preserve">
+    <value>MemoryLimitMB: la memoria máxima que puede usar el proceso aparte, en megabytes: 0 para no poner límite, o 128 o más.
+Deje espacio para el tamaño del PDF. Un documento que necesita más no se imprime.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterTimeLimitSeconds" xml:space="preserve">
+    <value>TimeLimitSeconds: cuánto puede tardar el proceso aparte, en segundos. 0 significa sin límite.
+Un trabajo que tarda más se detiene, y es posible que para entonces ya se hayan impreso algunas páginas.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+  <data name="StarterReallyPrint" xml:space="preserve">
+    <value>ReallyPrint: false (el valor predeterminado) es una PRUEBA SIN IMPRIMIR. El programa solo comprueba la
+configuración y muestra lo que enviaría, y no se imprime nada. Cámbielo a true para enviar de verdad el PDF
+a la impresora.</value>
+    <comment>Starts with the setting name, which stays as it is</comment>
+  </data>
+</root>

@@ -1,0 +1,4 @@
+# This file is an exact copy of a licence page from the PDFium release archives, and THIRD-PARTY-NOTICES.md states its
+# size and SHA-256. Git must therefore never convert its line endings (-text), whatever core.autocrlf says, and its
+# whitespace is not ours to correct (-whitespace). The other files have no rules here on purpose.
+THIRD-PARTY-NOTICES-rust-library.html -text -whitespace

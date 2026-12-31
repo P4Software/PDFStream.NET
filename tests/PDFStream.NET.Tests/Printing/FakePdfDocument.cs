@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Imaging;
+using PDFStream.NET.Diagnostics;
 using PDFStream.NET.Engine;
 
 namespace PDFStream.NET.Tests.Printing;
@@ -10,17 +11,19 @@ internal enum RenderKind
     /// <summary>Drawn straight onto the printer's device context.</summary>
     DeviceContext,
 
-    /// <summary>Rendered to a bitmap that is then drawn onto the sheet (the fallback).</summary>
+    /// <summary>Rendered to a bitmap that is then drawn onto the sheet: a picture of a part of the page, or the whole page.</summary>
     Bitmap,
 }
 
 /// <summary>One render request the printing code made.</summary>
 /// <param name="Kind">Device context or bitmap.</param>
 /// <param name="PageIndex">Zero-based page index.</param>
-/// <param name="DestinationPixels">Device-context target in device pixels; empty for a bitmap.</param>
+/// <param name="DestinationPixels">Device-context target in device pixels, or the part of the page a picture shows, in
+/// picture pixels; empty for a bitmap of the whole page.</param>
 /// <param name="QuarterTurns">Extra clockwise quarter turns requested.</param>
-/// <param name="Dpi">Bitmap resolution; 0 for a device-context call.</param>
-internal sealed record RenderCall(RenderKind Kind, int PageIndex, Rectangle DestinationPixels, int QuarterTurns, int Dpi);
+/// <param name="Dpi">Resolution of a bitmap of the whole page; otherwise 0.</param>
+/// <param name="PagePixels">For a picture of a part of the page, the size of the whole page in picture pixels.</param>
+internal sealed record RenderCall(RenderKind Kind, int PageIndex, Rectangle DestinationPixels, int QuarterTurns, int Dpi, Size PagePixels = default);
 
 /// <summary>
 /// A stand-in <see cref="IPdfDocument"/> for printing tests. It records every render request and can
@@ -71,6 +74,9 @@ internal sealed class FakePdfDocument : IPdfDocument
     public SizeF GetPageSizePoints(int pageIndex) => _inner?.GetPageSizePoints(pageIndex) ?? _pageSizes[pageIndex];
 
     /// <inheritdoc/>
+    public void ReportTo(JobReport report) => _inner?.ReportTo(report);
+
+    /// <inheritdoc/>
     public void RenderToDeviceContext(int pageIndex, IntPtr hdc, Rectangle destinationPixels, bool forPrinting, int quarterTurns)
     {
         Calls.Add(new RenderCall(RenderKind.DeviceContext, pageIndex, destinationPixels, quarterTurns, 0));
@@ -115,6 +121,31 @@ internal sealed class FakePdfDocument : IPdfDocument
         using (Graphics graphics = Graphics.FromImage(bitmap))
         {
             graphics.Clear(Color.Black);
+        }
+
+        return bitmap;
+    }
+
+    /// <inheritdoc/>
+    public Bitmap RenderRegion(int pageIndex, Size pagePixels, Rectangle region, int quarterTurns)
+    {
+        Calls.Add(new RenderCall(RenderKind.Bitmap, pageIndex, region, quarterTurns, 0, pagePixels));
+        BeforeRender?.Invoke(pageIndex);
+        if (BitmapFailure?.Invoke(pageIndex) is Exception failure)
+        {
+            throw failure;
+        }
+
+        if (_inner is not null)
+        {
+            return _inner.RenderRegion(pageIndex, pagePixels, region, quarterTurns);
+        }
+
+        var bitmap = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppArgb);
+        using (Graphics graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.White);
+            graphics.FillRectangle(Brushes.Black, -region.X, -region.Y, pagePixels.Width, pagePixels.Height);
         }
 
         return bitmap;

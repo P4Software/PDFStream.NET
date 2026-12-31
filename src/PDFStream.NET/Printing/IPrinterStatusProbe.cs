@@ -33,17 +33,21 @@ internal interface IPrinterStatusProbe
     /// <param name="printerName">The printer name exactly as Windows lists it.</param>
     /// <param name="status">The PRINTER_STATUS_* bits when the outcome is <see cref="PrinterStatusReadOutcome.Read"/>; otherwise 0.</param>
     /// <param name="attributes">The PRINTER_ATTRIBUTE_* bits when the outcome is <see cref="PrinterStatusReadOutcome.Read"/>; otherwise 0.</param>
+    /// <param name="errorCode">The Win32 error code OpenPrinter left when the queue could not be opened
+    /// (<see cref="PrinterStatusReadOutcome.SpoolerNotRunning"/> or <see cref="PrinterStatusReadOutcome.CannotOpen"/>),
+    /// or GetPrinter when the status could not be read (<see cref="PrinterStatusReadOutcome.Unreadable"/>); otherwise 0.</param>
     /// <returns>Whether the values were read and, if not, why. May also throw; callers treat that as unreadable.</returns>
-    PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes);
+    PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes, out int errorCode);
 
     /// <summary>
     /// Says whether the local Windows Print Spooler service is clearly not running. Used when the printer
     /// list cannot be read, or does not hold the requested printer, to tell a stopped spooler apart from a
     /// printer that is simply not installed.
     /// </summary>
+    /// <param name="errorCode">The Win32 error code OpenPrinter left when it failed, whatever the answer; otherwise 0.</param>
     /// <returns>
     /// <see langword="true"/> only when the spooler definitely did not answer; <see langword="false"/> when it
     /// answered or when the answer is unclear. May also throw; callers treat that as <see langword="false"/>.
     /// </returns>
-    bool IsSpoolerStopped();
+    bool IsSpoolerStopped(out int errorCode);
 }

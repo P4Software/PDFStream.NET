@@ -5,6 +5,12 @@
     <RootNamespace>PDFStream.NET</RootNamespace>
     <AssemblyName>PDFStream.NET</AssemblyName>
     <!--
+      The language of the texts in Resources/Strings.resx, which are compiled into the assembly itself. The Spanish
+      ones (Resources/Strings.es.resx) become the
+      satellite assembly es/PDFStream.NET.resources.dll, which the package carries for each target framework.
+    -->
+    <NeutralLanguage>en</NeutralLanguage>
+    <!--
       The Description is the summary nuget.org shows in search results and at the top of the package page, and
       the text its search ranks: it leads with what the package does for the reader and carries the words people
       search for (silent PDF printing, Windows, services, servers, no Adobe Reader, no licence keys).
@@ -33,10 +39,32 @@
     <!-- README.nuget.md, packed under this name (see below). The repository README.md stays the GitHub page. -->
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Shown on nuget.org as "Release Notes" for this version; the changelog keeps the full history. -->
-    <PackageReleaseNotes>1.0.0-rc.2 gives the package a proper nuget.org page: an icon, a readme written for nuget.org, a clearer description, search tags and these release notes. The library code is unchanged from 1.0.0-rc.1. Full changelog: https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>New in 1.0.0-rc.3 since 1.0.0-rc.1: an optional worker process for PDFs you do not trust, with a memory limit and a time limit (it is not a sandbox); diagnostic events for the standard .NET tools; optional limits for the size of a PDF and the pages of a job; result messages in Spanish as well as English; the technical cause of a failure in PrintResult.Details, no longer in the message; PDFium 162.0.8244. Fixes: pages with an image mask or a blend mode that lost a strip or came out blank, and form pages that could show the field values of another page. pdfium.dll is no longer looked for in the current directory or in PATH. The package page now has an icon and a readme of its own. 1.0.0-rc.2 was never published. Full changelog: https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageProjectUrl>https://github.com/P4Software/PDFStream.NET</PackageProjectUrl>
     <RepositoryUrl>https://github.com/P4Software/PDFStream.NET</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <!--
+      Package validation, run by "dotnet pack": it checks that both target frameworks expose a compatible API, and
+      compares the public API with the baseline version on nuget.org, so an accidental breaking change fails the
+      pack. A break that is intended is recorded in a suppression file, which
+      "dotnet pack -p:ApiCompatGenerateSuppressionFile=true" writes next to this project. The baseline moves to
+      each newly published version (to 1.0.0 once the stable version is on nuget.org).
+    -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.0.0-rc.1</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Label="PDFium version">
+    <!--
+      The one place that sets the PDFium build PDFStream.NET depends on. It is a property, so that a build can be
+      pointed at another PDFium from the command line without editing this file: a scheduled CI job builds and tests
+      with "-p:PdfiumPackageVersion=<newest>", and a problem with a new PDFium build is then known before a release
+      needs it. The tests and the sample get the same version through their reference to this project.
+
+      Changing the version here is only one step of an update: "Updating PDFium" in CONTRIBUTING.md lists the
+      others. The package check fails while THIRD-PARTY-NOTICES.md describes a different build.
+    -->
+    <PdfiumPackageVersion Condition="'$(PdfiumPackageVersion)' == ''">162.0.8244</PdfiumPackageVersion>
   </PropertyGroup>
 
   <ItemGroup Label="Files shipped in the package root">
@@ -50,18 +78,23 @@
       explicitly, so both builds see exactly one item each.
 
       The licence and the third-party notices travel with every copy of the package: the Apache-2.0 parts of
-      PDFium require that recipients get the licence texts, which are in THIRD-PARTY-NOTICES.md.
+      PDFium require that recipients get the licence texts. They are in two files: THIRD-PARTY-NOTICES.md has all of
+      them except the 2.6 MB page of the Rust Standard Library, which is THIRD-PARTY-NOTICES-rust-library.html. The
+      first names the second and states its SHA-256, so they stay together; the package check compares the two.
     -->
     <None Remove="README.nuget.md;icon.png" />
     <None Include="README.nuget.md" Pack="true" PackagePath="README.md" />
     <None Include="icon.png" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\..\THIRD-PARTY-NOTICES-rust-library.html" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The engine types are internal; the tests exercise them directly. -->
     <InternalsVisibleTo Include="PDFStream.NET.Tests" />
+    <!-- The worker program of the tests, which also plays the part of a broken or hostile worker. It is never published. -->
+    <InternalsVisibleTo Include="PDFStream.NET.TestWorker" />
   </ItemGroup>
 
   <ItemGroup>
@@ -76,7 +109,7 @@
       then under PDFStream.NET. CHANGELOG.md lists exactly what was run and under which name; CONTRIBUTING.md
       says how to repeat it.
     -->
-    <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8165" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="$(PdfiumPackageVersion)" />
   </ItemGroup>
 
   <!--

@@ -1,0 +1,220 @@
+# A weekly test of PDFStream.NET against the newest PDFium.
+#
+# PDFStream.NET depends on one PDFium build (PdfiumPackageVersion in src/PDFStream.NET/PDFStream.NET.csproj). This
+# workflow finds the newest stable bblanchon.PDFium.Win32 package on nuget.org, builds the solution against that
+# version instead, without changing any file, and runs both test suites (x64). A problem with a new PDFium build is
+# then known before a release, or a security fix in PDFium, needs that build.
+#
+# What a green run means, and what it does not:
+# - It tests behaviour only: everything the tests check works with that build. It does not compare PDFium's native
+#   headers. The declarations in Engine/PdfiumNative.cs are written by hand, and a changed signature can corrupt calls
+#   without failing a test. Comparing the headers is step 2 of "Updating PDFium" in CONTRIBUTING.md, and a green
+#   run here does not replace it, or any other step of that list.
+# - It is x64 only.
+# - Nothing is packed or published. The package check is not run either: it fails on purpose when the PDFium version is
+#   not the one THIRD-PARTY-NOTICES.md describes, which is always so for a version set on the command line.
+#
+# When it runs: GitHub starts scheduled workflows only from the default branch, so nothing happens before this file is
+# on main. In a public repository GitHub disables scheduled workflows by itself when there has been no repository
+# activity for 60 days; the Actions tab then shows this workflow as disabled, and it stays off until someone enables it
+# there. No run is therefore not the same as no problem. It can also be started by hand (Actions tab, "Run
+# workflow").
+#
+# Every command runs from the repository root, for the reasons ci.yml gives. The actions are pinned to full commit
+# SHAs, as in ci.yml and publish.yml.
+name: Test with the newest PDFium
+
+on:
+  schedule:
+    # Mondays at 05:23 UTC. Not on the hour, when GitHub's load is highest and scheduled runs are delayed or dropped.
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run started by hand while another is still going replaces it: both would test the same thing.
+concurrency:
+  group: pdfium-latest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # No usage data leaves the build: the .NET CLI and Microsoft Testing Platform both honour these.
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  test-newest-pdfium:
+    name: Test with the newest PDFium (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the .NET SDKs
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          # The same SDKs as ci.yml: the .NET 10 SDK builds both targets and runs the tests through Microsoft
+          # Testing Platform; the .NET 8 install brings the runtime the net8.0-windows tests run on.
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Show the .NET SDK in use
+        run: dotnet --version
+
+      # The list nuget.org returns also holds unlisted versions, and does not say which they are. If this workflow ever
+      # fails on a version that the package page does not show, that is the reason.
+      - name: Find the newest PDFium
+        id: pdfium
+        run: |
+          $pinned = "$(dotnet msbuild src/PDFStream.NET/PDFStream.NET.csproj -getProperty:PdfiumPackageVersion)".Trim()
+          if ($LASTEXITCODE -ne 0 -or $pinned -notmatch '^\d+\.\d+\.\d+$') {
+            "::error title=Pinned version not found::Could not read PdfiumPackageVersion from the library's project file (got '$pinned')."
+            exit 1
+          }
+          $index = Invoke-RestMethod -Uri 'https://api.nuget.org/v3-flatcontainer/bblanchon.pdfium.win32/index.json' -MaximumRetryCount 3 -RetryIntervalSec 10
+          # Three numbers and nothing else is a stable version; a prerelease has a suffix. They are compared as version
+          # numbers, so 99.0.1 comes before 162.0.1.
+          $newest = @($index.versions | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version] $_ })[-1]
+          if (-not $newest) {
+            '::error title=No PDFium version found::nuget.org returned no stable version of bblanchon.PDFium.Win32.'
+            exit 1
+          }
+          "Pinned version: $pinned"
+          "Newest version: $newest"
+          if ($newest -eq $pinned) { 'PDFStream.NET already depends on the newest version; the tests run against it all the same.' }
+          "pinned=$pinned" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "newest=$newest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # Reports, never fails. Eight facade tests and the eight real-print tests need the
+      # "Microsoft Print to PDF" printer and skip themselves (with a reason) when it is missing, so this
+      # step and the skipped-test report below make a silent skip visible.
+      - name: Report the printer the real-print tests need
+        continue-on-error: true
+        run: |
+          try {
+            $printer = Get-Printer -Name 'Microsoft Print to PDF' -ErrorAction SilentlyContinue
+            if ($printer) {
+              "Microsoft Print to PDF is installed on this runner (driver: $($printer.DriverName)). The tests that print to it will run."
+            } else {
+              "::warning title=Printer missing::Microsoft Print to PDF is not installed on this runner. The facade and real-print tests that need it will be skipped; see the skipped-test report."
+            }
+            $spooler = Get-Service -Name Spooler -ErrorAction SilentlyContinue
+            "Print Spooler service: $(if ($spooler) { $spooler.Status } else { 'not found' })"
+          } catch {
+            "::warning title=Printer check failed::Could not check the printers: $($_.Exception.Message)"
+          }
+          exit 0
+
+      - name: Restore with the newest PDFium
+        env:
+          PDFIUM_VERSION: ${{ steps.pdfium.outputs.newest }}
+        run: dotnet restore "-p:PdfiumPackageVersion=$env:PDFIUM_VERSION"
+
+      # Warnings are not errors here, unlike in ci.yml: this run is about one question, whether PDFStream.NET works with
+      # this PDFium, and a new warning about something else must not hide the answer.
+      - name: Build with the newest PDFium
+        env:
+          PDFIUM_VERSION: ${{ steps.pdfium.outputs.newest }}
+        run: dotnet build --configuration Release --no-restore "-p:PdfiumPackageVersion=$env:PDFIUM_VERSION"
+
+      # Without this check, a renamed property would make every run test the pinned version and look green. The
+      # .deps.json file next to the tests lists the packages they were really built with.
+      - name: Check that the tests were built with that version
+        id: built
+        env:
+          PDFIUM_VERSION: ${{ steps.pdfium.outputs.newest }}
+        run: |
+          foreach ($framework in 'net8.0-windows', 'net10.0-windows') {
+            $deps = Get-Content "tests/PDFStream.NET.Tests/bin/Release/$framework/PDFStream.NET.Tests.deps.json" -Raw | ConvertFrom-Json -AsHashtable
+            $found = @($deps.libraries.Keys | Where-Object { $_ -like 'bblanchon.PDFium.Win32/*' })
+            "${framework}: $($found -join ', ')"
+            if ($found.Count -ne 1 -or $found[0] -ne "bblanchon.PDFium.Win32/$env:PDFIUM_VERSION") {
+              "::error title=Wrong PDFium version::The $framework tests were not built with bblanchon.PDFium.Win32 $env:PDFIUM_VERSION."
+              exit 1
+            }
+          }
+
+      - name: Test (net8.0-windows)
+        run: >-
+          dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
+          --framework net8.0-windows --configuration Release --no-build
+          --results-directory artifacts/test-results
+          --report-xunit-trx --report-xunit-trx-filename net8.0-windows.trx
+
+      # Runs even when the net8.0-windows tests failed: which frameworks are affected is part of the answer.
+      - name: Test (net10.0-windows)
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
+        run: >-
+          dotnet test --project tests/PDFStream.NET.Tests/PDFStream.NET.Tests.csproj
+          --framework net10.0-windows --configuration Release --no-build
+          --results-directory artifacts/test-results
+          --report-xunit-trx --report-xunit-trx-filename net10.0-windows.trx
+
+      # Reports, never fails: counts the skipped tests in each framework's results and lists them with
+      # the reason each test gave, in the log and on the run's summary page.
+      - name: Report skipped tests
+        if: always()
+        continue-on-error: true
+        run: |
+          try {
+            $lines = @('### Test results', '')
+            $files = @(Get-ChildItem artifacts/test-results -Filter *.trx -ErrorAction SilentlyContinue)
+            if ($files.Count -eq 0) { $lines += 'No test result files were found.' }
+            foreach ($file in $files) {
+              [xml]$trx = Get-Content $file.FullName -Raw
+              $results = @($trx.TestRun.Results.UnitTestResult)
+              $passed = @($results | Where-Object { $_.outcome -eq 'Passed' }).Count
+              $failed = @($results | Where-Object { $_.outcome -eq 'Failed' }).Count
+              $skipped = @($results | Where-Object { $_.outcome -eq 'NotExecuted' })
+              $lines += "**$($file.BaseName)**: $($results.Count) tests, $passed passed, $failed failed, $($skipped.Count) skipped"
+              foreach ($test in $skipped) {
+                $reason = "$($test.Output.StdOut)".Trim()
+                $lines += "- skipped: $($test.testName)$(if ($reason) { " ($reason)" })"
+              }
+              if ($skipped.Count -gt 0) { "::warning title=Skipped tests::$($skipped.Count) tests were skipped on $($file.BaseName)." }
+              $lines += ''
+            }
+            $lines | ForEach-Object { $_ }
+            if ($env:GITHUB_STEP_SUMMARY) { $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
+          } catch {
+            "::warning title=Skipped-test report failed::$($_.Exception.Message)"
+          }
+          exit 0
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-newest-pdfium
+          path: artifacts/test-results
+          if-no-files-found: warn
+
+      - name: Summary
+        if: always()
+        env:
+          PINNED: ${{ steps.pdfium.outputs.pinned }}
+          NEWEST: ${{ steps.pdfium.outputs.newest }}
+          RESULT: ${{ job.status }}
+        run: |
+          $result = if ($env:RESULT -eq 'success') { 'both test suites passed' } else { "not passed (job status: $env:RESULT); see the steps above for the one that failed" }
+          $lines = @(
+            '### PDFStream.NET with the newest PDFium',
+            '',
+            "- Pinned version (what PDFStream.NET depends on): $(if ($env:PINNED) { $env:PINNED } else { 'not found' })",
+            "- Tested version (the newest on nuget.org): $(if ($env:NEWEST) { $env:NEWEST } else { 'not found' })",
+            "- Result: $result",
+            '',
+            'This tests behaviour only. Before the dependency is raised, follow "Updating PDFium" in CONTRIBUTING.md, which also compares the native headers.'
+          )
+          $lines | ForEach-Object { $_ }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

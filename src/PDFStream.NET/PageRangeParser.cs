@@ -20,10 +20,34 @@ internal static class PageRangeParser
     /// that is not a page range, or <see cref="PrintStatus.PageNotFound"/> for a page the document does not have.
     /// </param>
     /// <returns><see langword="true"/> when <paramref name="zeroBasedPages"/> is usable.</returns>
-    internal static bool TryParse(string? spec, int pageCount, out IReadOnlyList<int> zeroBasedPages, out PrintStatus error)
+    internal static bool TryParse(string? spec, int pageCount, out IReadOnlyList<int> zeroBasedPages, out PrintStatus error) =>
+        TryParse(spec, pageCount, long.MaxValue, out zeroBasedPages, out _, out error);
+
+    /// <summary>
+    /// The same, for a caller that accepts only so many pages. The pages are counted before the list of them is
+    /// built, so a short text such as "1-9999, 1-9999, ..." cannot use a lot of memory only to be refused.
+    /// </summary>
+    /// <param name="spec">The text, as for the other overload.</param>
+    /// <param name="pageCount">How many pages the document has.</param>
+    /// <param name="maxPages">The most pages the result may have, repeats included.</param>
+    /// <param name="zeroBasedPages">The pages to print, as for the other overload.</param>
+    /// <param name="total">
+    /// How many pages the text asks for, repeats included, also when that is more than <paramref name="maxPages"/>;
+    /// 0 for the other errors.
+    /// </param>
+    /// <param name="error">As for the other overload, or <see cref="PrintStatus.LimitExceeded"/> for too many pages.</param>
+    /// <returns><see langword="true"/> when <paramref name="zeroBasedPages"/> is usable.</returns>
+    internal static bool TryParse(string? spec, int pageCount, long maxPages, out IReadOnlyList<int> zeroBasedPages, out long total, out PrintStatus error)
     {
+        total = 0;
         if (string.IsNullOrWhiteSpace(spec))
         {
+            total = Math.Max(pageCount, 0);
+            if (total > maxPages)
+            {
+                return Fail(PrintStatus.LimitExceeded, out zeroBasedPages, out error);
+            }
+
             zeroBasedPages = Enumerable.Range(0, Math.Max(pageCount, 0)).ToArray();
             error = PrintStatus.Ok;
             return true;
@@ -50,6 +74,17 @@ internal static class PageRangeParser
             {
                 return Fail(PrintStatus.PageNotFound, out zeroBasedPages, out error);
             }
+        }
+
+        // A long cannot overflow here: a string has fewer than 2^30 parts, and each has fewer than 2^31 pages.
+        foreach ((int first, int last) in ranges)
+        {
+            total += (long)last - first + 1;
+        }
+
+        if (total > maxPages)
+        {
+            return Fail(PrintStatus.LimitExceeded, out zeroBasedPages, out error);
         }
 
         var pages = new List<int>();

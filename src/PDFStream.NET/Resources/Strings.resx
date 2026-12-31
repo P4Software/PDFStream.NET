@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The texts of PrintResult.Message, in English (the neutral language: every culture other than Spanish gets
+  these). The Spanish texts are in Strings.es.resx, with the same names: change both files together. The tests compare
+  them. Messages.cs reads the texts by name; there is no generated class.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Ok" xml:space="preserve">
+    <value>The document was printed. All requested pages were sent to the printer.</value>
+  </data>
+  <data name="FileNotFound" xml:space="preserve">
+    <value>The PDF file could not be found or read. Check that the file path is correct and that this account is allowed to open the file.</value>
+  </data>
+  <data name="InvalidPdf" xml:space="preserve">
+    <value>The file is not a valid PDF, or it is damaged and cannot be opened. Check that the file is a complete PDF and try opening it in a PDF viewer.</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>The PDF is protected with a password and none was given. Enter the password in the print options and try again.</value>
+  </data>
+  <data name="PasswordInvalid" xml:space="preserve">
+    <value>The password given for the PDF is not correct. Check the password and try again.</value>
+  </data>
+  <data name="PrinterNotFound" xml:space="preserve">
+    <value>No printer with that name is installed on this computer. Check the printer name exactly as Windows lists it, and that the printer is visible to the account running this program.</value>
+  </data>
+  <data name="PrinterUnavailable" xml:space="preserve">
+    <value>The printer could not be opened, or it does not accept the requested settings. Check that the printer is switched on and connected and that the Windows Print Spooler service is running, then try again or choose different print settings.</value>
+  </data>
+  <data name="InvalidPageRange" xml:space="preserve">
+    <value>The page range is not valid. Use page numbers starting at 1, separated by commas, and write ranges from the lower to the higher number, for example 1-5, 8, 10-12.</value>
+  </data>
+  <data name="PageNotFound" xml:space="preserve">
+    <value>The page range includes a page that is not in the PDF. Check the number of pages in the document and choose pages within it.</value>
+  </data>
+  <data name="InvalidOptions" xml:space="preserve">
+    <value>The print options are not valid, for example the printer name is empty or the number of copies is less than 1. Check the print options and try again.</value>
+  </data>
+  <data name="UnknownPaperSource" xml:space="preserve">
+    <value>The paper source "{0}" is not available on this printer. The available paper sources are: {1}. Use one of these names exactly, or leave the paper source empty to use the printer's default tray.</value>
+    <comment>{0} = the paper source asked for; {1} = the names the printer reports, separated by commas</comment>
+  </data>
+  <data name="UnknownPaperSourceNoneAvailable" xml:space="preserve">
+    <value>The paper source "{0}" is not available because this printer does not report any selectable paper sources. Leave the paper source empty to use the printer's default tray.</value>
+    <comment>{0} = the paper source asked for</comment>
+  </data>
+  <data name="InvalidOutputFile" xml:space="preserve">
+    <value>The output file "{0}" cannot be used. Check that the path is a file name (not a folder) and that the folder it is in already exists.</value>
+    <comment>{0} = the output file path the caller gave</comment>
+  </data>
+  <data name="PrinterPaused" xml:space="preserve">
+    <value>The printer "{0}" is paused in Windows, so the document was not sent. Open the printer's queue (Settings, Printers &amp; scanners), choose Resume, then print again.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterWorkOffline" xml:space="preserve">
+    <value>The printer "{0}" is set to "Use printer offline" in Windows, so the document was not sent. Open the printer's queue, clear "Use printer offline" in the Printer menu, then print again.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterNotAvailable" xml:space="preserve">
+    <value>The printer "{0}" is not available at the moment, so the document was not sent. Check that the printer is switched on and connected, then print again.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterPendingDeletion" xml:space="preserve">
+    <value>The printer "{0}" is being removed from Windows and no longer accepts documents, so the document was not sent. Choose another printer, or add this printer again, then print again.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="PrinterCannotBeOpened" xml:space="preserve">
+    <value>Windows could not open the printer "{0}", so the document was not sent. Check that the Windows Print Spooler service is running and that the account running this program is allowed to use this printer, then print again.</value>
+    <comment>{0} = the printer name, as Windows lists it</comment>
+  </data>
+  <data name="SpoolerNotRunning" xml:space="preserve">
+    <value>The Windows Print Spooler service is not running, so no printer can be used and the document was not sent. Start the Print Spooler service (in Services, or ask the person who looks after this computer), then print again.</value>
+    <comment>Spooler is the name of the service on every Windows; for its Spanish name see the comment in Strings.es.resx</comment>
+  </data>
+  <data name="Cancelled" xml:space="preserve">
+    <value>Printing was cancelled before it finished, so some pages may not have been printed. Start the job again if the document is still needed.</value>
+  </data>
+  <data name="UnknownError" xml:space="preserve">
+    <value>Printing failed for an unexpected reason. Try again, and if it keeps happening contact the person who looks after this program.</value>
+  </data>
+  <data name="PageFailed" xml:space="preserve">
+    <value>Page {0} of the PDF could not be drawn, so printing was stopped and the unfinished job may have been withdrawn from the print queue. Check the print queue for a job left over from this document and delete it, then open the PDF in a PDF viewer to check that the page is not damaged and print the document again.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="PageTooLarge" xml:space="preserve">
+    <value>Page {0} could not be printed: it had to be sent to the printer as a picture, and there was not enough memory to make one. Printing was stopped and the unfinished job may have been withdrawn from the print queue, so check the print queue for a job left over from this document and delete it. Then restart this program, or split the document into smaller parts, and print again.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="PageSharesContent" xml:space="preserve">
+    <value>Page {0} was not printed: it shares its content with another page of the PDF, so form field values could have been printed wrongly on it: those of the other page, or its own more than once. Printing was stopped and the unfinished job may have been withdrawn from the print queue, so check the print queue for a job left over from this document and delete it. Then print the pages one at a time, each as a print job of its own, or use a PDF program to flatten the form fields (make them part of the pages) and print the PDF it saves.</value>
+    <comment>{0} = the page number, counted from 1</comment>
+  </data>
+  <data name="LimitExceeded" xml:space="preserve">
+    <value>The document was not printed because it is larger, or has more pages, than is allowed. Choose a smaller document, fewer pages or fewer copies, or ask the person who looks after this program to raise the limit.</value>
+  </data>
+  <data name="PdfTooLarge" xml:space="preserve">
+    <value>The PDF is larger than {0}, the largest size this program accepts, so it was not printed. Make the PDF smaller or split it into smaller parts, or ask the person who looks after this program to raise the limit, then print again.</value>
+    <comment>{0} = the limit with its unit, for example 20 MB, 500 KB or 900 bytes; the same in both languages</comment>
+  </data>
+  <data name="PdfTooLargeToOpen" xml:space="preserve">
+    <value>The PDF is too large to be opened, so it was not printed: only a PDF smaller than 2 GB can be printed. Make the PDF smaller or split it into smaller parts, then print again.</value>
+  </data>
+  <data name="TooManyPages" xml:space="preserve">
+    <value>This job has {0} pages, counting every copy, and this program allows at most {1} in one job, so nothing was printed. Print fewer pages or fewer copies, or ask the person who looks after this program to raise the limit, then print again.</value>
+    <comment>{0} = the pages of the job, every copy counted; {1} = the most pages the program allows</comment>
+  </data>
+  <data name="InvalidWorkerOptions" xml:space="preserve">
+    <value>The settings of the separate print process are not valid, so nothing was printed. The time limit must be 0 (no limit) or more, the memory limit 0 (no limit) or at least {0}, and the path of the worker program must not be empty. Correct these settings and print again.</value>
+    <comment>{0} = the lowest memory limit with its unit, for example 128 MB; the same in both languages</comment>
+  </data>
+  <data name="WorkerUnavailable" xml:space="preserve">
+    <value>The separate process that prints the document could not be started or did not answer, so nothing was printed. Try again, and if it keeps happening contact the person who looks after this program.</value>
+  </data>
+  <data name="WorkerNotSetUp" xml:space="preserve">
+    <value>This program is not prepared to print in a separate process, so nothing was printed. Contact the person who looks after this program: it must call PdfPrintWorker.TryRun as the first thing when it starts or, when it runs inside another program such as IIS, name a worker program in PrintWorkerOptions.ExecutablePath.</value>
+  </data>
+  <data name="WorkerProgramNotFound" xml:space="preserve">
+    <value>The worker program that prints the document was not found, so nothing was printed. Contact the person who looks after this program: PrintWorkerOptions.ExecutablePath must be the path of an .exe file that exists and that this account is allowed to run.</value>
+  </data>
+  <data name="WorkerImpersonation" xml:space="preserve">
+    <value>Nothing was printed, because this program was acting as another user and a separate print process would print under a different account. Contact the person who looks after this program: it must start the print without impersonating a user, or print without a separate process.</value>
+  </data>
+  <data name="WorkerVersionMismatch" xml:space="preserve">
+    <value>The worker program that prints the document does not fit this program, so nothing was printed. Contact the person who looks after this program: both must be built with the same version of PDFStream.NET.</value>
+  </data>
+  <data name="WorkerFailed" xml:space="preserve">
+    <value>The separate process that was printing the document stopped unexpectedly, which can happen with a damaged PDF. Pages may already have reached the printer, so check the print queue and the printer before you print again. Open the document in a PDF viewer to check that it is not damaged, and contact the person who looks after this program if it happens again.</value>
+  </data>
+  <data name="TimedOut" xml:space="preserve">
+    <value>Printing took longer than this program allows, so it was stopped. Pages may already have reached the printer, so check the print queue and the printer before you print again. Choose fewer pages at a time if the document is large, or ask the person who looks after this program to raise the time limit.</value>
+  </data>
+  <data name="CancelledWorkerEnded" xml:space="preserve">
+    <value>Printing was cancelled and had to be stopped in the middle of a page. Pages may already have reached the printer, so check the print queue and the printer before you print again. Start the job again if the document is still needed.</value>
+  </data>
+</root>

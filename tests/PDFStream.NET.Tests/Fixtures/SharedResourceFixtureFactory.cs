@@ -10,6 +10,34 @@ public enum SharedResources
 
     /// <summary>The dictionary is one indirect object that every page names as its own /Resources.</summary>
     Indirect,
+
+    /// <summary>Every page carries the dictionary itself, written inline, so each page has one of its own.</summary>
+    Own,
+}
+
+/// <summary>What form field a page of a <see cref="SharedResourceFixtureFactory"/> PDF carries.</summary>
+public enum PageField
+{
+    /// <summary>The page has no field at all.</summary>
+    None,
+
+    /// <summary>A printable text field whose stored appearance is a black box the size of the field.</summary>
+    Inked,
+
+    /// <summary>
+    /// A printable text field whose stored appearance is an empty stream, so it leaves no ink. (A field without a
+    /// stored appearance would not do: PDFium builds one from its value.)
+    /// </summary>
+    Blank,
+
+    /// <summary>A printable text field whose stored appearance paints a white box, which nobody sees on white paper.</summary>
+    White,
+
+    /// <summary>
+    /// A printable text field whose stored appearance is a black box at 30% opacity, like a highlight. Drawn once on
+    /// white paper it is light grey; every further time makes it darker.
+    /// </summary>
+    SeeThrough,
 }
 
 /// <summary>
@@ -58,20 +86,39 @@ public static class SharedResourceFixtureFactory
     /// stream that draws the first image), as a generator that writes identical pages once might. Flattening
     /// appends to a page's content array, so pages that share one must not end up drawing each other's fields.
     /// </param>
+    /// <param name="fieldKinds">
+    /// What field each page carries, one entry per page; <see langword="null"/> gives every page an inked one. Only
+    /// used when <paramref name="withFields"/> is <see langword="true"/>.
+    /// </param>
+    /// <param name="sharedContentStream">
+    /// When <see langword="true"/>, every page names one and the same content stream directly as its /Contents,
+    /// without an array around it. Not together with <paramref name="sharedContentArray"/>.
+    /// </param>
+    /// <param name="pageType">
+    /// When <see langword="false"/>, the page dictionaries have no /Type entry, which the PDF format requires but
+    /// some files lack.
+    /// </param>
     /// <returns>The complete PDF file as bytes.</returns>
-    public static byte[] Create(int pages, int images, bool withFields, SharedResources resources, bool sharedContentArray = false)
+    public static byte[] Create(int pages, int images, bool withFields, SharedResources resources, bool sharedContentArray = false, PageField[]? fieldKinds = null, bool sharedContentStream = false, bool pageType = true)
     {
+        if (fieldKinds is not null && fieldKinds.Length != pages)
+        {
+            throw new ArgumentException("There must be one field kind per page.", nameof(fieldKinds));
+        }
+
+        PageField FieldKind(int page) => !withFields ? PageField.None : fieldKinds is null ? PageField.Inked : fieldKinds[page];
+
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pages);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(images);
 
         // Object numbers: 1 catalog, 2 /Pages, 3 /AcroForm, 4 the shared /Resources (used when indirect), then
         // the images, then four objects per page (page, content, widget, widget appearance), then the shared
-        // content stream and the shared content array (used with sharedContentArray).
+        // content stream and the shared content array (used with sharedContentArray and sharedContentStream).
         const int Catalog = 1, PageTree = 2, AcroForm = 3, SharedDictionary = 4;
         int firstImage = 5;
         int firstPage = firstImage + images;
-        int sharedContentStream = firstPage + (4 * pages);
-        int sharedContents = sharedContentStream + 1;
+        int sharedStream = firstPage + (4 * pages);
+        int sharedContents = sharedStream + 1;
         int objectCount = sharedContents + 1;
         var bodies = new byte[objectCount][];
 
@@ -88,7 +135,7 @@ public static class SharedResourceFixtureFactory
         {
             int page = firstPage + (4 * p);
             kids.Append(FormattableString.Invariant($"{page} 0 R "));
-            if (withFields)
+            if (FieldKind(p) != PageField.None)
             {
                 fields.Append(FormattableString.Invariant($"{page + 2} 0 R "));
             }
@@ -111,28 +158,42 @@ public static class SharedResourceFixtureFactory
         {
             int page = firstPage + (4 * p);
             PdfRect field = FieldOn(p);
-            string ownResources = resources == SharedResources.Indirect ? " /Resources 4 0 R" : string.Empty;
-            string annotations = withFields ? FormattableString.Invariant($" /Annots [{page + 2} 0 R]") : string.Empty;
-            int contents = sharedContentArray ? sharedContents : page + 1;
-            bodies[page] = Ascii(FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /Contents {contents} 0 R{ownResources}{annotations} >>"));
+            string ownResources = resources switch
+            {
+                SharedResources.Indirect => " /Resources 4 0 R",
+                SharedResources.Own => " /Resources " + sharedDictionary,
+                _ => string.Empty,
+            };
+            string annotations = FieldKind(p) != PageField.None ? FormattableString.Invariant($" /Annots [{page + 2} 0 R]") : string.Empty;
+            int contents = sharedContentArray ? sharedContents : sharedContentStream ? sharedStream : page + 1;
+            bodies[page] = Ascii(FormattableString.Invariant($"<<{(pageType ? " /Type /Page" : string.Empty)} /Parent 2 0 R /Contents {contents} 0 R{ownResources}{annotations} >>"));
             bodies[page + 1] = Stream(string.Empty, Ascii(FormattableString.Invariant($"q {ImageMark.Width} 0 0 {ImageMark.Height} {ImageMark.Left} {ImageMark.Bottom} cm /Im{p % images} Do Q")));
 
-            // /F 4 is the Print flag; the stored appearance is a black box the size of the field.
+            // /F 4 is the Print flag; the stored appearance is a box the size of the field, or nothing.
             bodies[page + 2] = Ascii(FormattableString.Invariant($"<< /Type /Annot /Subtype /Widget /FT /Tx /T (field{p}) /V (x) /Rect {field.ToPdfArray()} /F 4 /P {page} 0 R /AP << /N {page + 3} 0 R >> >>"));
-            bodies[page + 3] = Stream(FormattableString.Invariant($"/Type /XObject /Subtype /Form /BBox [0 0 {field.Width} {field.Height}]"), Ascii(FormattableString.Invariant($"0 0 0 rg 0 0 {field.Width} {field.Height} re f")));
+            string appearance = FieldKind(p) switch
+            {
+                PageField.Blank => string.Empty,
+                PageField.SeeThrough => FormattableString.Invariant($"/G gs 0 0 0 rg 0 0 {field.Width} {field.Height} re f"),
+                PageField.White => FormattableString.Invariant($"1 1 1 rg 0 0 {field.Width} {field.Height} re f"),
+                _ => FormattableString.Invariant($"0 0 0 rg 0 0 {field.Width} {field.Height} re f"),
+            };
+            string appearanceResources = FieldKind(p) == PageField.SeeThrough ? " /Resources << /ExtGState << /G << /ca 0.3 >> >> >>" : string.Empty;
+            bodies[page + 3] = Stream(FormattableString.Invariant($"/Type /XObject /Subtype /Form /BBox [0 0 {field.Width} {field.Height}]{appearanceResources}"), Ascii(appearance));
         }
 
-        // Always written (a valid PDF may hold objects nothing refers to); only used with sharedContentArray.
-        bodies[sharedContentStream] = Stream(string.Empty, Ascii(FormattableString.Invariant($"q {ImageMark.Width} 0 0 {ImageMark.Height} {ImageMark.Left} {ImageMark.Bottom} cm /Im0 Do Q")));
-        bodies[sharedContents] = Ascii(FormattableString.Invariant($"[{sharedContentStream} 0 R]"));
+        // Always written (a valid PDF may hold objects nothing refers to); only used with
+        // sharedContentArray or sharedContentStream.
+        bodies[sharedStream] = Stream(string.Empty, Ascii(FormattableString.Invariant($"q {ImageMark.Width} 0 0 {ImageMark.Height} {ImageMark.Left} {ImageMark.Bottom} cm /Im0 Do Q")));
+        bodies[sharedContents] = Ascii(FormattableString.Invariant($"[{sharedStream} 0 R]"));
         return Assemble(bodies);
     }
 
     /// <summary>The bytes of an ASCII string.</summary>
-    private static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
+    internal static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
 
     /// <summary>A stream object: its dictionary (with the exact /Length) followed by its raw data.</summary>
-    private static byte[] Stream(string dictionary, byte[] data)
+    internal static byte[] Stream(string dictionary, byte[] data)
     {
         using var stream = new MemoryStream();
         stream.Write(Ascii(FormattableString.Invariant($"<< {dictionary} /Length {data.Length} >>\nstream\n")));
@@ -142,7 +203,7 @@ public static class SharedResourceFixtureFactory
     }
 
     /// <summary>Writes the header, the numbered objects, the cross-reference table and the trailer.</summary>
-    private static byte[] Assemble(byte[][] bodies)
+    internal static byte[] Assemble(byte[][] bodies)
     {
         using var pdf = new MemoryStream();
         pdf.Write(Ascii("%PDF-1.7\n"));

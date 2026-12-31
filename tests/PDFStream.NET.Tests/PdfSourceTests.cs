@@ -441,6 +441,7 @@ public sealed class PdfSourceTests : IDisposable
         public System.Drawing.SizeF GetPageSizePoints(int pageIndex) => throw new NotSupportedException();
         public void RenderToDeviceContext(int pageIndex, IntPtr hdc, System.Drawing.Rectangle destinationPixels, bool forPrinting, int quarterTurns) => throw new NotSupportedException();
         public System.Drawing.Bitmap RenderToBitmap(int pageIndex, int dpi, int quarterTurns) => throw new NotSupportedException();
+        public System.Drawing.Bitmap RenderRegion(int pageIndex, System.Drawing.Size pagePixels, System.Drawing.Rectangle region, int quarterTurns) => throw new NotSupportedException();
         public void Dispose() => IsDisposed = true;
     }
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Printing;
+using PDFStream.NET.Diagnostics;
 
 namespace PDFStream.NET.Printing;
 
@@ -16,8 +17,8 @@ internal static class PrinterLocator
 
     /// <summary>
     /// Checks the options that need no printer to be judged: a printer name, a copy count Windows can
-    /// store, and enum values that are defined. The public print method calls it before it opens the
-    /// PDF, so a wrong option is reported without any file or printer work.
+    /// store, enum values that are defined, and limits that are not negative. The public print method calls it
+    /// before it opens the PDF, so a wrong option is reported without any file or printer work.
     /// </summary>
     /// <param name="options">The caller's print options; <see langword="null"/> is not usable.</param>
     /// <returns><see langword="true"/> when the options can be used.</returns>
@@ -27,7 +28,9 @@ internal static class PrinterLocator
         && options.Copies >= 1
         && options.Copies <= MaxCopies
         && Enum.IsDefined(options.Duplex)
-        && Enum.IsDefined(options.Scale);
+        && Enum.IsDefined(options.Scale)
+        && options.MaxPdfBytes >= 0
+        && options.MaxPagesPerJob >= 0;
 
     /// <summary>
     /// Prepares the settings for one print job on the real installed printers.
@@ -75,9 +78,33 @@ internal static class PrinterLocator
         IPrinterCatalog catalog,
         IPrinterStatusProbe statusProbe,
         out PrinterSettings? settings,
-        out string message)
+        out string message) =>
+        TryCreateSettings(options, catalog, statusProbe, out settings, out message, out _);
+
+    /// <summary>
+    /// Prepares the settings for one print job and also gives the technical cause of a failure. The other
+    /// overloads end up here.
+    /// </summary>
+    /// <param name="options">The caller's print options.</param>
+    /// <param name="catalog">Where the installed printer names come from.</param>
+    /// <param name="statusProbe">Where the printer queue's state comes from (see <see cref="PrinterStatusCheck"/>).</param>
+    /// <param name="settings">The ready settings when the result is <see cref="PrintStatus.Ok"/>, otherwise <see langword="null"/>.</param>
+    /// <param name="message">The plain-language text for the result: it says what happened and what to do next.</param>
+    /// <param name="details">The exception or the Windows error code behind a failure, for
+    /// <see cref="PrintResult.Details"/>; <see langword="null"/> when there is none.</param>
+    /// <param name="report">The report of the job, or <see langword="null"/> when nobody listens to its events.</param>
+    /// <returns>As for the overload without a probe.</returns>
+    internal static PrintStatus TryCreateSettings(
+        PrintOptions options,
+        IPrinterCatalog catalog,
+        IPrinterStatusProbe statusProbe,
+        out PrinterSettings? settings,
+        out string message,
+        out string? details,
+        JobReport? report = null)
     {
         settings = null;
+        details = null;
 
         // Check the options before touching the print system: bad input should fail the same way
         // on a machine with no printers at all.
@@ -90,7 +117,7 @@ internal static class PrinterLocator
         string? outputFile = null;
         if (options.OutputFile is not null)
         {
-            outputFile = ResolveOutputFile(options.OutputFile);
+            outputFile = ResolveOutputFile(options.OutputFileFullPath ?? options.OutputFile, out details, report);
             if (outputFile is null)
             {
                 message = Messages.InvalidOutputFile(options.OutputFile);
@@ -108,7 +135,9 @@ internal static class PrinterLocator
             // The print system itself cannot be read. With the Print Spooler service stopped, Windows answers
             // RPC_S_SERVER_UNAVAILABLE; that, or a spooler check that finds the service stopped, gets the
             // message that says so. Anything else keeps the general text, which also points at the spooler.
-            message = IsRpcServerUnavailable(ex) || IsSpoolerStopped(statusProbe)
+            details = TechnicalDetails.Of(ex);
+            report?.FailedWith(ex);
+            message = IsRpcServerUnavailable(ex) || IsSpoolerStopped(statusProbe, out _, report)
                 ? Messages.SpoolerNotRunning()
                 : Messages.PrinterUnavailable();
             return PrintStatus.PrinterUnavailable;
@@ -118,7 +147,7 @@ internal static class PrinterLocator
         {
             // A stopped spooler can also hand back an empty list instead of failing, which would read as "not
             // installed". Only a printer missing while the spooler answers is really not found.
-            if (IsSpoolerStopped(statusProbe))
+            if (IsSpoolerStopped(statusProbe, out details, report))
             {
                 message = Messages.SpoolerNotRunning();
                 return PrintStatus.PrinterUnavailable;
@@ -144,7 +173,7 @@ internal static class PrinterLocator
             // A paused queue (or one set to "Use printer offline") would accept the job and hold it, and
             // the caller would be told it printed. Checked here, where every print call gets its settings, so the job is never
             // started; the check itself never throws and never blocks on a status it cannot read.
-            PrintStatus ready = PrinterStatusCheck.Check(statusProbe, installedName, out message);
+            PrintStatus ready = PrinterStatusCheck.Check(statusProbe, installedName, out message, out details, report);
             if (ready != PrintStatus.Ok)
             {
                 return ready;
@@ -156,10 +185,13 @@ internal static class PrinterLocator
                 return status;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // PrinterSettings reports a printer that misbehaves through several exception types
-            // (InvalidPrinterException, Win32Exception, ...). The public API must not leak them.
+            // (InvalidPrinterException, Win32Exception, ...). The public API must not leak them,
+            // so the caller gets a status and a message, and the exception as text in the details.
+            details = TechnicalDetails.Of(ex);
+            report?.FailedWith(ex);
             message = Messages.PrinterUnavailable();
             return PrintStatus.PrinterUnavailable;
         }
@@ -225,11 +257,29 @@ internal static class PrinterLocator
     }
 
     /// <summary>Asks the probe whether the spooler is stopped; a probe that fails counts as "not stopped".</summary>
-    private static bool IsSpoolerStopped(IPrinterStatusProbe probe)
+    /// <param name="probe">The probe to ask.</param>
+    /// <param name="details">The failed Windows call and its error code when the spooler is stopped; otherwise <see langword="null"/>.</param>
+    /// <param name="report">The report of the job, or <see langword="null"/>. A failed call is reported as an event
+    /// whatever the answer.</param>
+    private static bool IsSpoolerStopped(IPrinterStatusProbe probe, out string? details, JobReport? report)
     {
+        details = null;
         try
         {
-            return probe.IsSpoolerStopped();
+            bool stopped = probe.IsSpoolerStopped(out int errorCode);
+            if (report is not null && (stopped || errorCode != 0))
+            {
+                report.WindowsCallFailed(new WindowsCallFailure("OpenPrinter", errorCode));
+            }
+
+            if (!stopped)
+            {
+                return false;
+            }
+
+            details = TechnicalDetails.OfWin32Error("OpenPrinter", errorCode);
+            report?.FailedWith(errorCode);
+            return true;
         }
         catch (Exception)
         {
@@ -340,8 +390,12 @@ internal static class PrinterLocator
     /// a print call would surprise people, and a missing folder is far better reported up front
     /// than as a print driver error halfway through the job.
     /// </summary>
-    private static string? ResolveOutputFile(string path)
+    /// <param name="path">The output file path the caller gave.</param>
+    /// <param name="details">The exception when Windows or .NET refused the path with one; otherwise <see langword="null"/>.</param>
+    /// <param name="report">The report of the job, or <see langword="null"/>.</param>
+    private static string? ResolveOutputFile(string path, out string? details, JobReport? report)
     {
+        details = null;
         if (string.IsNullOrWhiteSpace(path))
         {
             return null;
@@ -364,6 +418,8 @@ internal static class PrinterLocator
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
         {
+            details = TechnicalDetails.Of(ex);
+            report?.FailedWith(ex);
             return null;
         }
     }

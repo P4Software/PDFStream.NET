@@ -58,6 +58,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PDFStream.NET\PDFStream.NET.csproj" />
+    <!--
+      The program the tests start as a worker process. The reference puts it next to the tests, for the same target
+      framework and, with "dotnet test" and the x86 architecture option, as a 32-bit program too.
+    -->
+    <ProjectReference Include="..\PDFStream.NET.TestWorker\PDFStream.NET.TestWorker.csproj" />
+  </ItemGroup>
+
+  <!-- The worker program compiles these two, because it needs them as well. -->
+  <ItemGroup>
+    <Compile Remove="Printing\FakePdfDocument.cs;Printing\FakePrintController.cs" />
   </ItemGroup>
 
   <!--

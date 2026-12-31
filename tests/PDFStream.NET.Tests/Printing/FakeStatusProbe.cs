@@ -23,6 +23,9 @@ internal sealed class FakeStatusProbe : IPrinterStatusProbe
     /// <summary>When set, reading the status throws this instead.</summary>
     public Exception? Throws { get; init; }
 
+    /// <summary>The Win32 error code that comes with a queue that cannot be opened or a stopped spooler; 0 when none is known.</summary>
+    public int ErrorCode { get; init; }
+
     /// <summary>The printer names asked about, in order.</summary>
     public List<string> Asked { get; } = [];
 
@@ -39,7 +42,7 @@ internal sealed class FakeStatusProbe : IPrinterStatusProbe
     public static FakeStatusProbe Reading(uint status, uint attributes = 0) => new(PrinterStatusReadOutcome.Read, status, attributes);
 
     /// <inheritdoc/>
-    public PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes)
+    public PrinterStatusReadOutcome TryRead(string printerName, out uint status, out uint attributes, out int errorCode)
     {
         Asked.Add(printerName);
         if (Throws is not null)
@@ -49,12 +52,14 @@ internal sealed class FakeStatusProbe : IPrinterStatusProbe
 
         status = _status;
         attributes = _attributes;
+        errorCode = ErrorCode;
         return _outcome;
     }
 
     /// <summary>Reports <see cref="SpoolerStopped"/>, or throws <see cref="SpoolerCheckThrows"/>.</summary>
-    public bool IsSpoolerStopped()
+    public bool IsSpoolerStopped(out int errorCode)
     {
+        errorCode = SpoolerStopped ? ErrorCode : 0;
         SpoolerChecks++;
         return SpoolerCheckThrows is null ? SpoolerStopped : throw SpoolerCheckThrows;
     }
