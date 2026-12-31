@@ -186,8 +186,8 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
 Of the new and changed workflows, only CI has run on GitHub, since 2026-12-30; "Verified" below says what passed there and
 what did not. The publish workflow and the weekly workflow "Test with the newest PDFium" have not run there yet; they have
 only been checked on a developer machine. The ruleset is active and Dependabot security updates are on since 2026-12-30,
-but no change has gone into `main` under the ruleset yet, and the weekly version updates start only once
-`.github/dependabot.yml` is on `main`.
+and pull request #3 was the first change to go into `main` under the ruleset, on 2026-12-31. The weekly version updates
+of Dependabot started that day.
 
 ### Verified
 
