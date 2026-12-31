@@ -90,7 +90,7 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
   the tag `v<version>` and a GitHub Release with the original package attached. `SECURITY.md` says how to check a
   package, and why the copy from nuget.org does not pass that check.
 - `.github/rulesets/main.json`: a ruleset for `main` (no deletion, no force push, changes only through a pull request
-  with a passing CI build), ready to import. It is not applied yet.
+  whose 64-bit CI build passed). It was imported on 2026-12-30 and is active for `main`.
 
 ### Changed
 
@@ -185,8 +185,9 @@ The first version with library changes since 1.0.0-rc.1. It also carries the pac
 
 Of the new and changed workflows, only CI has run on GitHub, since 2026-12-30; "Verified" below says what passed there and
 what did not. The publish workflow and the weekly workflow "Test with the newest PDFium" have not run there yet; they have
-only been checked on a developer machine. The Dependabot configuration and the ruleset have not been used either: the
-first acts only once it is on `main`, the second only once it is imported in the repository settings.
+only been checked on a developer machine. The ruleset is active and Dependabot security updates are on since 2026-12-30,
+but no change has gone into `main` under the ruleset yet, and the weekly version updates start only once
+`.github/dependabot.yml` is on `main`.
 
 ### Verified
 
