@@ -28,7 +28,7 @@
       Microsoft.NET.Test.Sdk (MIT) and xunit.runner.visualstudio (Apache-2.0) stay only for IDE
       test explorers that still use VSTest, as the xUnit documentation recommends.
     -->
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <PrivateAssets>all</PrivateAssets>
