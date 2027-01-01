@@ -13,7 +13,7 @@ How to read the result column: **Pass**, **Fail** (write what happened), **Not r
 | 1.0.0-rc.1 | Published on 2026-11-21, as a prerelease | All rows Not run |
 | 1.0.0-rc.2 | Never published. It was prepared on 2026-11-21 (icon, package readme, description, tags, release notes; the library code of 1.0.0-rc.1), and everything in it ships in 1.0.0-rc.3 | All rows Not run |
 | 1.0.0-rc.3 | Never published. It had the package page of 1.0.0-rc.2 and the library changes since 1.0.0-rc.1, and everything in it ships in 1.1.1 | All rows Not run |
-| 1.1.1 | 2026-12-31, the first stable version. The library code is that of 1.0.0-rc.3 | All rows Not run |
+| 1.1.1 | 2026-12-31, the first stable version. The library code is that of 1.0.0-rc.3 | One physical printer Pass (section 2), the others Not run |
 
 The owner decided on 2026-12-31 to release 1.1.1 as stable with the rows in section 2 still open. They stay open until
 someone has run them, and the README and the package page say so.
@@ -143,8 +143,8 @@ service account, the printer, the date and the result in it.
 
 | Check | Machine | Date | Result | Initials |
 | --- | --- | --- | --- | --- |
-| A physical printer: a multi-page PDF comes out complete, correctly scaled and in the right orientation | | | Not run | |
-| A physical duplex printer: `DuplexMode.LongEdge` and `DuplexMode.ShortEdge` give the right binding edge on a 4-page PDF | | | Not run | |
+| A physical printer: a multi-page PDF comes out complete, correctly scaled and in the right orientation | HP Color LaserJet MFP M281fdw (network, HP PCL-6 V4 driver), Windows 11 x64 workstation, package 1.1.1, net10.0-windows, 64-bit | 2026-12-31 | Pass: 2 Letter pages in colour, text, coloured squares and the border on all four sides came out right. One more page printed the same way through a worker process | GT |
+| A physical duplex printer: `DuplexMode.LongEdge` and `DuplexMode.ShortEdge` give the right binding edge on a 4-page PDF | | | Not run as written. On 2026-12-31 `LongEdge` put a 2-page PDF on both sides of one sheet, on the HP printer above; `ShortEdge` and 4 pages are open | |
 | A 5-page PDF with mixed sizes and orientations (A4 portrait and Letter landscape alternating): every page fits the sheet, landscape pages are turned, nothing is cut off | | | Not run | |
 | A network printer that Windows lists as Offline (the status comes from SNMP) but that is on and reachable still prints | | | Not run | |
 | Duplex with software copies (`Copies` above what the driver supports) and a PDF with an odd page count: the copies are collated | | | Not run | |

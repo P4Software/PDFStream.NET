@@ -12,8 +12,8 @@ without `--prerelease`.
 
 ### Changed
 
-- The pages no longer call the package a release candidate. They still say what has not been checked by hand: physical
-  printers, a Windows service, a scheduled task, IIS and an Arm64 PC.
+- The pages no longer call the package a release candidate. They still say what has not been checked by hand: most
+  physical printers (one HP Color LaserJet was checked on 2026-12-31), a Windows service, a scheduled task, IIS and an Arm64 PC.
 - The test libraries are updated: Microsoft.NET.Test.Sdk 18.13.0, xunit.v3 4.0.4 and xunit.runner.visualstudio 4.0.2. They
   are not part of the package.
 
