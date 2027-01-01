@@ -213,6 +213,8 @@ On one Windows 11 x64 machine:
   [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)).
 - Version 1.1.1, on 2026-12-31: on a network HP Color LaserJet MFP M281fdw, from a 64-bit program on `net10.0-windows`, a
   two-page PDF came out in colour on both sides of one sheet, and one page printed through a worker process.
+  On 2027-01-01 the published package, installed from nuget.org into an empty package cache, printed a one-page PDF to
+  *Microsoft Print to PDF*, in the program's own process and in a worker process.
 
 Not verified yet (they are on the [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)): running on an Arm64
 PC, other physical printers, and printing from a Windows service, a scheduled task

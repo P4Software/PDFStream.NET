@@ -13,7 +13,7 @@ How to read the result column: **Pass**, **Fail** (write what happened), **Not r
 | 1.0.0-rc.1 | Published on 2026-11-21, as a prerelease | All rows Not run |
 | 1.0.0-rc.2 | Never published. It was prepared on 2026-11-21 (icon, package readme, description, tags, release notes; the library code of 1.0.0-rc.1), and everything in it ships in 1.0.0-rc.3 | All rows Not run |
 | 1.0.0-rc.3 | Never published. It had the package page of 1.0.0-rc.2 and the library changes since 1.0.0-rc.1, and everything in it ships in 1.1.1 | All rows Not run |
-| 1.1.1 | 2026-12-31, the first stable version. The library code is that of 1.0.0-rc.3 | One physical printer Pass (section 2), the others Not run |
+| 1.1.1 | Published on 2027-01-01, the first stable version. The library code is that of 1.0.0-rc.3 | One physical printer Pass (section 2), the others Not run |
 
 The owner decided on 2026-12-31 to release 1.1.1 as stable with the rows in section 2 still open. They stay open until
 someone has run them, and the README and the package page say so.
