@@ -4,7 +4,7 @@ All notable changes to PDFStream.NET are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## 1.1.1 - 2026-12-31
+## 1.1.1 - 2027-01-01
 
 The first stable version. The library code is that of 1.0.0-rc.3, which was prepared and never published, so for users of
 1.0.0-rc.1 everything listed under 1.0.0-rc.3 and 1.0.0-rc.2 is new. `dotnet add package PDFStream.NET` now finds it
@@ -16,6 +16,8 @@ without `--prerelease`.
   physical printers (one HP Color LaserJet was checked on 2026-12-31), a Windows service, a scheduled task, IIS and an Arm64 PC.
 - The test libraries are updated: Microsoft.NET.Test.Sdk 18.13.0, xunit.v3 4.0.4 and xunit.runner.visualstudio 4.0.2. They
   are not part of the package.
+- This is the first version published by `.github/workflows/publish.yml`, with NuGet Trusted Publishing and a build
+  provenance attestation. The notes under 1.0.0-rc.3 and 1.0.0-rc.2 that the workflow had not run were written before that.
 
 ## 1.0.0-rc.3 - prepared on 2026-12-29, never published
 
