@@ -103,17 +103,16 @@ under IIS.
 ## Install
 
 ```text
-dotnet add package PDFStream.NET --prerelease
+dotnet add package PDFStream.NET
 ```
 
 or name the version:
 
 ```text
-dotnet add package PDFStream.NET --version 1.0.0-rc.3
+dotnet add package PDFStream.NET --version 1.1.1
 ```
 
-Until the stable 1.0.0 is released, add `--prerelease` or the version, and tick "Include prerelease" in the
-Visual Studio package manager. The package, the assembly and the namespace are all `PDFStream.NET`.
+The package, the assembly and the namespace are all `PDFStream.NET`.
 
 ## Requirements
 
@@ -128,11 +127,10 @@ Visual Studio package manager. The package, the assembly and the namespace are a
 
 ## Status
 
-> **Version 1.0.0-rc.3 is a release candidate (a prerelease).** Since 1.0.0-rc.1 it adds the worker process, the
+> **Version 1.1.1 is the first stable version.** Since the release candidate 1.0.0-rc.1 it adds the worker process, the
 > diagnostic events, the limits, messages in Spanish and `PrintResult.Details`, and uses PDFium 162.0.8244. It fixes pages
 > with an image mask or a blend mode that came out cut off or blank, and form pages that could show the values of another
-> page. The [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists every change. 1.0.0-rc.2
-> was never published.
+> page. The [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists every change.
 >
 > **Verified**, on one Windows 11 x64 machine on 2026-12-29: the full automated test suite, in a 64-bit and in a 32-bit
 > process, including real prints to *Microsoft Print to PDF* whose output is checked page by page. On `net10.0-windows`
@@ -150,8 +148,9 @@ Visual Studio package manager. The package, the assembly and the namespace are a
 >
 > **Not verified yet:** Arm64 hardware, a Windows service, a scheduled task, IIS, a worker process in a service or under
 > IIS, and physical and duplex printers. These rows of the
-> [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md) are still open. The
-> stable 1.0.0 follows once they are verified.
+> [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md) are still open.
+> Try your own printer first, and please
+> [report](https://github.com/P4Software/PDFStream.NET/issues) what does not work.
 
 ## Security and limits
 

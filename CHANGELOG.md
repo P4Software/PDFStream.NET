@@ -4,7 +4,22 @@ All notable changes to PDFStream.NET are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## 1.0.0-rc.3 - not published yet
+## 1.1.1 - 2026-12-31
+
+The first stable version. The library code is that of 1.0.0-rc.3, which was prepared and never published, so for users of
+1.0.0-rc.1 everything listed under 1.0.0-rc.3 and 1.0.0-rc.2 is new. `dotnet add package PDFStream.NET` now finds it
+without `--prerelease`.
+
+### Changed
+
+- The pages no longer call the package a release candidate. They still say what has not been checked by hand: physical
+  printers, a Windows service, a scheduled task, IIS and an Arm64 PC.
+- The test libraries are updated: Microsoft.NET.Test.Sdk 18.13.0, xunit.v3 4.0.4 and xunit.runner.visualstudio 4.0.2. They
+  are not part of the package.
+
+## 1.0.0-rc.3 - prepared on 2026-12-29, never published
+
+Everything in it ships in 1.1.1.
 
 The first version with library changes since 1.0.0-rc.1. It also carries the package page that was prepared as
 1.0.0-rc.2, which was never published.
@@ -236,7 +251,7 @@ workflow "Test with the newest PDFium".
 
 ## 1.0.0-rc.2 - prepared on 2026-11-21, never published
 
-This version was prepared but never published; everything in it ships in 1.0.0-rc.3.
+This version was prepared but never published; everything in it ships in 1.1.1.
 
 A package-page release. A version on nuget.org can never be edited, so the new nuget.org page ships as a new
 version. There is no library code change: the assemblies are built from the same code as 1.0.0-rc.1, and the

@@ -25,16 +25,15 @@ advisory unless you prefer not to be named.
 
 | Version | Security fixes |
 | --- | --- |
-| 1.0.0-rc.x and later releases (the latest release on NuGet) | Yes |
+| 1.1.1 and later 1.x releases (the latest release on NuGet) | Yes |
 | Older releases | No: update to the latest release |
 | Builds from source | No: use the latest release, or the latest commit on `main` |
 
-Version 1.0.0-rc.1, the first release of PDFStream.NET (the package `PDFStream.NET`), was published on
-[nuget.org](https://www.nuget.org/packages/PDFStream.NET) on 2026-11-21 and is the latest release there. Version
-1.0.0-rc.3 is the next one and is not published yet; 1.0.0-rc.2 was never published. The changes in 1.0.0-rc.3 that matter
-for security, such as the worker process, the limits for PDFs from others and the newer PDFium build, reach users only
-when it is published: 1.0.0-rc.1 has none of them, although this page describes them. Security fixes are released as new
-versions on nuget.org, so update to the latest 1.0.0-rc.x (and later the stable 1.0.0) to receive them.
+Version 1.1.1 is the first stable release of PDFStream.NET (the package `PDFStream.NET`) on
+[nuget.org](https://www.nuget.org/packages/PDFStream.NET). The release candidate before it, 1.0.0-rc.1, has none of the
+changes that matter for security, such as the worker process, the limits for PDFs from others and the newer PDFium
+build, so move from it to 1.1.1. Security fixes are released as new versions on nuget.org: update to the latest 1.x
+version to receive them.
 
 Each new 1.x version contains both builds, `net8.0-windows` and `net10.0-windows`, so its fixes reach both; the
 `net8.0-windows` build is planned to be removed in 2.0. These fixes do not cover .NET itself: Microsoft's support for

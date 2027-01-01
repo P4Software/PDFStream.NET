@@ -137,8 +137,8 @@ dotnet publish samples/PDFStream.NET.TestPrint/PDFStream.NET.TestPrint.csproj --
 ```
 
 The package is named `PDFStream.NET`, so `dotnet pack` writes `artifacts/package/PDFStream.NET.<version>.nupkg`
-(`PDFStream.NET.1.0.0-rc.3.nupkg` for the current version). The version is set in one place, `VersionPrefix` and
-`VersionSuffix` in `Directory.Build.props`, and the package check, `.github/scripts/check-package.ps1`, expects the
+(`PDFStream.NET.1.1.1.nupkg` for the current version). The version is set in one place, `VersionPrefix` (and
+`VersionSuffix` for a prerelease) in `Directory.Build.props`, and the package check, `.github/scripts/check-package.ps1`, expects the
 same version: change both together when a new version is released. The check also compares the PDFium version the
 package depends on with the one its `THIRD-PARTY-NOTICES.md` describes, and the package's
 `THIRD-PARTY-NOTICES-rust-library.html` with the size and SHA-256 those notices state; it has no PDFium version of its
@@ -276,8 +276,9 @@ successful publish.
 
 Each release:
 
-1. Set the version: `VersionPrefix` and `VersionSuffix` in `Directory.Build.props`, the pinned version in
-   `.github/scripts/check-package.ps1`, and the `--version` install line in `src/PDFStream.NET/README.nuget.md`.
+1. Set the version: `VersionPrefix` (and `VersionSuffix` for a prerelease) in `Directory.Build.props`, the pinned version in
+   `.github/scripts/check-package.ps1`, and the status and the `--version` install line in
+   `src/PDFStream.NET/README.nuget.md`.
    Add the version's section to `CHANGELOG.md` and update `PackageReleaseNotes` in the library's project file.
    In the same project file, move `PackageValidationBaselineVersion` to the version that was last published on
    nuget.org (not the one being released, which is not there yet).
