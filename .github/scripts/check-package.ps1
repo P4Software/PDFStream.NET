@@ -46,7 +46,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # The version being released: VersionPrefix plus VersionSuffix in Directory.Build.props. A version published on
 # nuget.org is permanent, so the check pins it exactly. Change it together with that file when a new version is
 # released; this is the only copy of the pin.
-$expectedVersion = '1.0.0-rc.3'
+$expectedVersion = '1.1.1'
 $expectedId = 'PDFStream.NET'
 $expectedRepository = 'https://github.com/P4Software/PDFStream.NET'
 

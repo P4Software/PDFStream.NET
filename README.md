@@ -14,17 +14,11 @@ Send a PDF to any Windows printer in one line of code. No Adobe Reader, no licen
 
 ---
 
-> **Status: a release candidate, on NuGet as a prerelease.** Version 1.0.0-rc.1, the first release, was
-> published on [nuget.org](https://www.nuget.org/packages/PDFStream.NET) on 2026-11-21. The next version is
-> 1.0.0-rc.3, which is **not published yet**; 1.0.0-rc.2 was never published. 1.0.0-rc.3 brings an optional worker
-> process for PDFs you do not trust, diagnostics, limits, messages in Spanish, a newer PDFium and several fixes. This page
-> describes 1.0.0-rc.3, so not all of it is in 1.0.0-rc.1; the
-> [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists the differences. The library is
-> complete and its automated tests pass, including real prints to *Microsoft Print to PDF* in 64-bit and 32-bit
-> processes. The manual release checklist (physical printers, a Windows service, a scheduled task, Arm64
-> hardware) is **not complete yet**. The stable 1.0.0 follows once the remaining checklist rows (Arm64, a
-> scheduled task, IIS, other physical and duplex printers) are verified. PDF to image conversion is planned after
-> 1.0.
+> **Status: stable.** Version 1.1.1 is the first stable version on
+> [nuget.org](https://www.nuget.org/packages/PDFStream.NET). Its automated tests pass, including real prints to
+> *Microsoft Print to PDF* in 64-bit and 32-bit processes and on Arm64. Physical printers, a Windows service, a scheduled
+> task, IIS and an Arm64 PC have **not been checked by hand yet**, so try your own printer first and please report what
+> does not work. The [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists what is new since the release candidate 1.0.0-rc.1.
 > See [what has been verified](#what-has-been-verified).
 
 ## Why PDFStream.NET?
@@ -60,17 +54,11 @@ own warehouse software, and we are sharing it so nobody else has to pay for it.
 
 ## Install
 
-PDFStream.NET is on [nuget.org](https://www.nuget.org/packages/PDFStream.NET) as a prerelease: 1.0.0-rc.1 was
-published on 2026-11-21. The next version, 1.0.0-rc.3, is not published yet (1.0.0-rc.2 never was). Until the stable
-1.0.0 exists, a plain `dotnet add package PDFStream.NET` finds no stable version, so add the prerelease explicitly:
+PDFStream.NET is on [nuget.org](https://www.nuget.org/packages/PDFStream.NET):
 
 ```text
-dotnet add package PDFStream.NET --prerelease
+dotnet add package PDFStream.NET
 ```
-
-This installs the newest version on nuget.org, which is 1.0.0-rc.1 until 1.0.0-rc.3 is published. From then on you can
-also name the version: `dotnet add package PDFStream.NET --version 1.0.0-rc.3`. In the Visual Studio package manager,
-tick "Include prerelease" to see it.
 
 The package, the assembly and the namespace are all called `PDFStream.NET`: in your code you write
 `using PDFStream.NET;`.
@@ -211,7 +199,7 @@ On one Windows 11 x64 machine:
   skipped); `PDFStream.NET.1.0.0-rc.2.nupkg` passed the package check with the icon and the package readme
   inside; and a separate win-x64 app on `net10.0-windows` restored it into an empty package cache and printed a
   one-page PDF to *Microsoft Print to PDF* with `OutputFile` (status Ok, one page in the output file).
-- Version 1.0.0-rc.3, on 2026-12-29: the full test suite in a 64-bit and in a 32-bit (x86) process, 1123 passed and
+- Version 1.0.0-rc.3, which was never published (1.1.1 has the same library code), on 2026-12-29: the full test suite in a 64-bit and in a 32-bit (x86) process, 1123 passed and
   1 skipped on `net10.0-windows` and 1064 passed and 1 skipped on `net8.0-windows` in both. The skipped test needs the
   printer *Microsoft XPS Document Writer*, which that machine does not have. `PDFStream.NET.1.0.0-rc.3.nupkg` passed
   package validation against 1.0.0-rc.1 and the package check. A separate app restored it into an empty package cache and
@@ -238,8 +226,9 @@ single report, so the checklist row for Windows services stays open.
 | 3 | Print options (ranges, copies, duplex, colour, scaling, paper source, print to file) | Done |
 | 4 | Password-protected PDFs and clear error messages | Done |
 | 5 | First NuGet release (1.0.0-rc.1, published 2026-11-21) | Done |
-| 6 | 1.0.0-rc.3 (a worker process for PDFs you do not trust, diagnostics, limits, fixes and a proper package page; not published yet), the manual release checklist, then the stable 1.0.0 | In progress |
-| 7 | PDF to image conversion (PNG, JPG, TIFF), planned after 1.0 | Planned |
+| 6 | First stable version, 1.1.1 (a worker process for PDFs you do not trust, diagnostics, limits, fixes and a proper package page) | Done |
+| - | The manual release checklist (physical printers, services, IIS, an Arm64 PC) | In progress |
+| 7 | PDF to image conversion (PNG, JPG, TIFF), planned for a later version | Planned |
 
 ## Get involved
 

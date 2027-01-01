@@ -1,6 +1,6 @@
 # PDFStream.NET v1: design
 
-Date: 2026-11-20. Status: the design the first release (the release candidate 1.0.0-rc.1, then the stable 1.0.0) is
+Date: 2026-11-20. Status: the design the first release (the release candidate 1.0.0-rc.1, then the stable 1.1.1) is
 built to; "v1" in this document and in its file name means that first release. Owner: P4 Software.
 
 ## Intent and why
@@ -292,7 +292,7 @@ LICENSE  README.md  CHANGELOG.md  THIRD-PARTY-NOTICES.md  THIRD-PARTY-NOTICES-ru
   (`/FFTn Do`, after the first free name of the /XObject dictionary) to that array in place, so every page that
   uses the array draws that field as well when it also shares the dictionary. The copies of the one import call share
   the cloned array in the same way. In 1.0.0-rc.1 (and in 1.0.0-rc.2, which was never published and has the same
-  library code) this printed other pages' values with status Ok; 1.0.0-rc.3 fixes it. It happened not only
+  library code) this printed other pages' values with status Ok; 1.1.1 fixes it. It happened not only
   with three or more form pages as first documented: a blank field hid the change from the pixel comparison, and a
   page without fields showed the fields of a form page that was flattened in place. Decided and built for 1.0:
   (1) a copy is used only if `FPDFPage_CountObjects` gives the same number for it as for its page; a flatten always

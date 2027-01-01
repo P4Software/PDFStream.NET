@@ -39,7 +39,7 @@
     <!-- README.nuget.md, packed under this name (see below). The repository README.md stays the GitHub page. -->
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Shown on nuget.org as "Release Notes" for this version; the changelog keeps the full history. -->
-    <PackageReleaseNotes>New in 1.0.0-rc.3 since 1.0.0-rc.1: an optional worker process for PDFs you do not trust, with a memory limit and a time limit (it is not a sandbox); diagnostic events for the standard .NET tools; optional limits for the size of a PDF and the pages of a job; result messages in Spanish as well as English; the technical cause of a failure in PrintResult.Details, no longer in the message; PDFium 162.0.8244. Fixes: pages with an image mask or a blend mode that lost a strip or came out blank, and form pages that could show the field values of another page. pdfium.dll is no longer looked for in the current directory or in PATH. The package page now has an icon and a readme of its own. 1.0.0-rc.2 was never published. Full changelog: https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>The first stable version. New since the release candidate 1.0.0-rc.1: an optional worker process for PDFs you do not trust, with a memory limit and a time limit (it is not a sandbox); diagnostic events for the standard .NET tools; optional limits for the size of a PDF and the pages of a job; result messages in Spanish as well as English; the technical cause of a failure in PrintResult.Details, no longer in the message; PDFium 162.0.8244. Fixes: pages with an image mask or a blend mode that lost a strip or came out blank, and form pages that could show the field values of another page. pdfium.dll is no longer looked for in the current directory or in PATH. The package page now has an icon and a readme of its own. Full changelog: https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageProjectUrl>https://github.com/P4Software/PDFStream.NET</PackageProjectUrl>
     <RepositoryUrl>https://github.com/P4Software/PDFStream.NET</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -48,7 +48,7 @@
       compares the public API with the baseline version on nuget.org, so an accidental breaking change fails the
       pack. A break that is intended is recorded in a suppression file, which
       "dotnet pack -p:ApiCompatGenerateSuppressionFile=true" writes next to this project. The baseline moves to
-      each newly published version (to 1.0.0 once the stable version is on nuget.org).
+      each newly published version (to 1.1.1 once that is on nuget.org).
     -->
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>1.0.0-rc.1</PackageValidationBaselineVersion>
