@@ -147,7 +147,7 @@ The package, the assembly and the namespace are all `PDFStream.NET`.
 > working. That is a single report, so the checklist row for Windows services stays open.
 >
 > **Not verified yet:** Arm64 hardware, a Windows service, a scheduled task, IIS, a worker process in a service or under
-> IIS, and physical and duplex printers. These rows of the
+> IIS, and physical printers other than one HP Color LaserJet. These rows of the
 > [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md) are still open.
 > Try your own printer first, and please
 > [report](https://github.com/P4Software/PDFStream.NET/issues) what does not work.

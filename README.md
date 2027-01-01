@@ -16,9 +16,9 @@ Send a PDF to any Windows printer in one line of code. No Adobe Reader, no licen
 
 > **Status: stable.** Version 1.1.1 is the first stable version on
 > [nuget.org](https://www.nuget.org/packages/PDFStream.NET). Its automated tests pass, including real prints to
-> *Microsoft Print to PDF* in 64-bit and 32-bit processes and on Arm64. Physical printers, a Windows service, a scheduled
-> task, IIS and an Arm64 PC have **not been checked by hand yet**, so try your own printer first and please report what
-> does not work. The [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists what is new since the release candidate 1.0.0-rc.1.
+> *Microsoft Print to PDF* in 64-bit and 32-bit processes and on Arm64, and it was checked by hand on one physical printer,
+> an HP Color LaserJet. Other printers, a Windows service, a scheduled task, IIS and an Arm64 PC have **not been checked by
+> hand yet**, so try your own printer first and please report what does not work. The [changelog](https://github.com/P4Software/PDFStream.NET/blob/main/CHANGELOG.md) lists what is new since the release candidate 1.0.0-rc.1.
 > See [what has been verified](#what-has-been-verified).
 
 ## Why PDFStream.NET?
@@ -211,9 +211,11 @@ On one Windows 11 x64 machine:
   day failed in one real-print test, because the output file was not finished in time. The print logs of later runs point to
   a Windows fault that the guides describe, but that is not confirmed for that run (see the
   [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)).
+- Version 1.1.1, on 2026-12-31: on a network HP Color LaserJet MFP M281fdw, from a 64-bit program on `net10.0-windows`, a
+  two-page PDF came out in colour on both sides of one sheet, and one page printed through a worker process.
 
 Not verified yet (they are on the [release checklist](https://github.com/P4Software/PDFStream.NET/blob/main/docs/release-checklist.md)): running on an Arm64
-PC, physical printers (duplex, network printers), and printing from a Windows service, a scheduled task
+PC, other physical printers, and printing from a Windows service, a scheduled task
 or IIS; the same goes for printing in a worker process, which has only run from ordinary programs. One real print through an installed print service on one PC has been reported as working; that is a
 single report, so the checklist row for Windows services stays open.
 
